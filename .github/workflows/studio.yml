@@ -1,0 +1,43 @@
+name: Tests and distribution
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: uv sync --locked --extra dev
+      - run: uv run --no-sync ruff check src tests
+      - run: uv run --no-sync pytest -q
+      - run: npm ci --prefix studio
+      - run: npm ci --prefix studio/tools/api --ignore-scripts
+      - run: npm --prefix studio run api:check
+      - run: npm --prefix studio test
+      - run: npm --prefix studio run bundle:check
+      - run: uv build
+      - run: python .github/scripts/check_dist.py
+      - name: Test the CLI from the source distribution without optional dependencies
+        run: |
+          sdist=$(realpath dist/*.tar.gz)
+          uv venv "$RUNNER_TEMP/cli"
+          python="$RUNNER_TEMP/cli/bin/python"
+          cd "$RUNNER_TEMP"
+          uv pip install --python "$python" "$sdist" pytest
+          "$RUNNER_TEMP/cli/bin/autocruise" --version
+          "$python" -I -m pytest -q -o pythonpath= "$GITHUB_WORKSPACE/tests/e2e/test_cli.py"
+      - name: Test the installed wheel outside the source tree
+        run: |
+          wheel=$(realpath dist/*.whl)
+          uv venv "$RUNNER_TEMP/studio"
+          python="$RUNNER_TEMP/studio/bin/python"
+          uv pip install --python "$python" "${wheel}[studio]" pytest
+          cd "$RUNNER_TEMP"
+          "$python" -I -m pytest -q -o pythonpath= "$GITHUB_WORKSPACE/tests/integration/test_studio_bundle.py"

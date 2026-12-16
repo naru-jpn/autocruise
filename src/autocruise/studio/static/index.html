@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>autocruise studio</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">autocruise</span>
+          <span class="brand-sub">studio</span>
+        </div>
+        <div class="project-switcher-wrap">
+          <select id="project-switcher" class="input input-sm project-select" title="作業プロジェクトを切り替え"></select>
+        </div>
+        <nav class="nav-tabs" role="tablist" aria-label="メインナビゲーション">
+          <button class="nav-tab is-active" data-view="scenarios" role="tab" aria-selected="true">シナリオ</button>
+          <button class="nav-tab" data-view="runs" role="tab" aria-selected="false">実行履歴</button>
+          <button class="nav-tab" data-view="heals" role="tab" aria-selected="false">
+            修復レビュー <span id="nav-heal-badge" class="nav-badge is-hidden">0</span>
+          </button>
+          <button class="nav-tab" data-view="flywheel" role="tab" aria-selected="false">学習フライホイール</button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <button class="telemetry-pill telemetry-btn" id="status-rein" type="button" title="クリックして接続情報・起動コマンドを表示">
+          <span class="dot dot-off"></span>
+          <span>実機</span>
+          <span class="telemetry-detail" id="status-rein-detail">未接続</span>
+        </button>
+        <button class="telemetry-pill telemetry-btn" id="status-weigh" type="button" title="クリックして接続情報・起動コマンドを表示">
+          <span class="dot dot-off"></span>
+          <span>高速AI</span>
+          <span class="telemetry-detail" id="status-weigh-detail">停止中</span>
+        </button>
+        <button id="btn-job-drawer" class="btn btn-subtle is-hidden" type="button">
+          <span class="dot dot-run"></span>
+          <span id="job-pill-label">実行中</span>
+        </button>
+        <button id="btn-abort" class="btn btn-danger is-hidden" type="button">緊急停止</button>
+      </div>
+    </header>
+
+    <!-- Service Status Popover -->
+    <div id="status-popover" class="status-popover is-hidden" role="dialog" aria-label="サーバー接続情報"></div>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- ==================== View 1: シナリオ ==================== -->
+      <section id="view-scenarios" class="view is-active" aria-label="シナリオ管理">
+        <div class="scenarios-layout">
+          <!-- Left: シナリオ一覧 -->
+          <aside class="pane pane-sidebar" id="scenario-sidebar">
+            <div class="pane-header">
+              <h2 class="pane-title">シナリオ一覧</h2>
+              <div class="pane-actions">
+                <button id="btn-open-compile" class="btn btn-xs" type="button" title="過去の実行ログからシナリオを自動生成">履歴から生成</button>
+                <button id="btn-new-scenario" class="btn btn-xs btn-primary" type="button">+ 新規</button>
+              </div>
+            </div>
+            <div class="sidebar-search">
+              <input id="scenario-search" class="input" type="search" placeholder="シナリオ名で絞り込み..." />
+            </div>
+            <div id="scenario-list" class="list-scroll"></div>
+          </aside>
+
+          <!-- Center: ストーリーボード（読みやすいステップ一覧） -->
+          <div class="pane pane-storyboard">
+            <div class="pane-header pane-header-tall">
+              <div class="sc-header-info">
+                <div class="header-title-group">
+                  <button id="btn-toggle-sidebar" class="btn btn-xs" type="button" title="シナリオ一覧を開閉">一覧</button>
+                  <h2 class="pane-title-lg" id="sc-title">シナリオを選択してください</h2>
+                  <span id="sc-unsaved-dot" class="badge badge-s2 is-hidden">未保存</span>
+                </div>
+                <div class="sc-meta-pills" id="sc-meta-pills"></div>
+              </div>
+              <div class="pane-actions">
+                <select id="sc-replay-fallback" class="input input-sm" title="想定外画面が出たときの自動修復モード">
+                  <option value="" selected>プロジェクト設定に従う</option>
+                  <option value="none">AI 復旧なし</option>
+                  <option value="s1">ローカル AI で復旧</option>
+                  <option value="hybrid">外部 AI も使って復旧</option>
+                </select>
+                <button id="btn-replay-scenario" class="btn btn-sm btn-s0" type="button" disabled>▶ 再生</button>
+                <button id="btn-save-scenario" class="btn btn-sm btn-primary" type="button" disabled>保存</button>
+              </div>
+            </div>
+
+            <!-- Collapsible Scenario Settings -->
+            <div id="sc-settings-drawer" class="settings-drawer is-hidden">
+              <div class="form-row-3">
+                <div class="form-row">
+                  <label>シナリオ名</label>
+                  <input class="input" id="sc-meta-name" />
+                </div>
+                <div class="form-row">
+                  <label>対象アプリ (Bundle ID / Package)</label>
+                  <input class="input mono" id="sc-meta-app" placeholder="com.example.myapp" />
+                </div>
+                <div class="form-row">
+                  <label>OS</label>
+                  <input class="input mono" id="sc-meta-platform" placeholder="ios / android" />
+                </div>
+              </div>
+              <div class="form-row mt-sm">
+                <label>変数（1行に 1 つ `キー=値` 形式で記入）</label>
+                <textarea class="input mono" id="sc-meta-vars" rows="2" placeholder="query=テスト"></textarea>
+              </div>
+              <button class="btn btn-sm" id="edit-source" type="button">Edit YAML / JSON</button>
+              <dialog id="source-dialog" style="width:min(760px,90vw);border-radius:12px;padding:20px">
+                <form method="dialog" class="form-stack">
+                  <strong>Scenario source</strong>
+                  <textarea id="source-content" class="input mono" spellcheck="false" style="height:55vh"></textarea>
+                  <div id="source-error" role="alert"></div>
+                  <div><button type="button" id="source-save" class="btn btn-primary">Validate and save</button>
+                  <button class="btn">Cancel</button></div>
+                </form>
+              </dialog>
+            </div>
+
+            <div class="storyboard-subbar">
+              <div class="header-title-group">
+                <span id="sc-steps-count" class="muted">手順</span>
+                <button id="btn-clear-live-badges" class="btn btn-xs is-hidden" type="button">再生結果をクリア</button>
+              </div>
+              <div class="pane-actions">
+                <button id="btn-undo-step" class="btn btn-xs" type="button" disabled title="直前の操作を元に戻す (Cmd+Z)">元に戻す</button>
+                <button id="btn-open-report" class="btn btn-xs" type="button" disabled title="ID未設定の操作要素を一覧・出力">IDレポート</button>
+                <button id="btn-toggle-settings" class="btn btn-xs" type="button" disabled>設定</button>
+                <button id="btn-toggle-device" class="btn btn-xs" type="button">実機画面</button>
+                <button id="btn-insert-step" class="btn btn-xs" type="button" disabled title="選択中ステップの直下に挿入">+ 下に挿入</button>
+              </div>
+            </div>
+
+            <div id="sc-storyboard" class="list-scroll storyboard-list">
+              <div class="empty-state">左のリストからシナリオを選ぶと、操作手順が一覧表示されます。</div>
+            </div>
+          </div>
+
+          <!-- Right: ステップ編集（常時表示） -->
+          <aside class="pane pane-inspector">
+            <div class="pane-header">
+              <h2 class="pane-title">ステップ編集</h2>
+              <button id="btn-open-device-from-edit" class="btn btn-xs" type="button">実機を横に開く</button>
+            </div>
+            <div id="right-panel-edit" class="pane-body-scroll">
+              <div class="empty-state">中央のリストから編集したいステップをクリックしてください。</div>
+            </div>
+          </aside>
+
+          <!-- Slide-over: 実機画面・録画（ステップ編集と並列表示） -->
+          <aside id="device-slideover" class="pane device-slideover is-hidden" aria-label="実機画面">
+            <div class="pane-header">
+              <h2 class="pane-title">実機画面・録画</h2>
+              <div class="pane-actions">
+                <button id="btn-live-observe" class="btn btn-xs" type="button">画面を更新</button>
+                <button id="btn-close-device" class="btn btn-xs" type="button">閉じる</button>
+              </div>
+            </div>
+
+            <div id="right-panel-device" class="device-panel">
+              <div class="device-mode-bar">
+                <div class="segmented segmented-sm">
+                  <button class="seg-btn is-active" data-live-mode="pick" type="button">画面から要素を指定</button>
+                  <button class="seg-btn" data-live-mode="act" type="button">実機をタップ操作</button>
+                </div>
+                <label class="toggle-inline is-hidden" id="live-record-wrap" title="操作した手順をシナリオ末尾に自動追加します">
+                  <input type="checkbox" id="live-record-toggle" />
+                  <span>録画する</span>
+                </label>
+              </div>
+
+              <div id="live-pick-banner" class="info-banner is-hidden"></div>
+
+              <div class="device-canvas-area">
+                <div id="live-stage" class="phone-stage phone-stage-interactive">
+                  <div class="empty-state">「画面を更新」を押すと接続中の端末画面が表示されます。<br/>画面上の要素を直接クリックして指定できます。</div>
+                </div>
+                <div id="live-hover-caption" class="hover-caption muted">画面上の要素にカーソルを合わせると名前が表示されます</div>
+                <div class="device-quick-actions">
+                  <button class="btn btn-xs" data-quick-action="scroll_down" type="button">↓ 下にスクロール</button>
+                  <button class="btn btn-xs" data-quick-action="scroll_up" type="button">↑ 上にスクロール</button>
+                  <button class="btn btn-xs" data-quick-action="back" type="button">← 戻る</button>
+                </div>
+              </div>
+
+              <details class="elements-disclosure">
+                <summary class="disclosure-summary">
+                  <span>テキスト一覧から探す <span id="live-el-count" class="mono muted">(0)</span></span>
+                  <span class="safety-chip" id="safety-chip" title="危険な操作を自動ブロックします">安全ガード有効</span>
+                </summary>
+                <div class="disclosure-body">
+                  <input id="live-el-filter" class="input" type="search" placeholder="ボタン名で絞り込み..." />
+                  <div id="live-elements-list" class="elements-scroll-sm"></div>
+                </div>
+              </details>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== View 2: 実行履歴 ==================== -->
+      <section id="view-runs" class="view" aria-label="実行履歴">
+        <!-- State A: Runs Overview Table -->
+        <div id="runs-overview" class="runs-overview">
+          <div class="overview-header">
+            <div>
+              <h2 class="pane-title-lg">実行履歴</h2>
+              <p class="muted">行をクリックすると、各ステップの画面とAIの判断理由を詳しく確認できます。</p>
+            </div>
+            <div class="pane-actions">
+              <input id="runs-search" class="input input-search" type="search" placeholder="目的・失敗理由・IDで検索..." />
+              <div class="filter-group" id="runs-filter-bar">
+                <button class="filter-pill is-active" data-run-filter="all" type="button">すべて</button>
+                <button class="filter-pill" data-run-filter="passed" type="button">成功</button>
+                <button class="filter-pill" data-run-filter="recovered" type="button">復旧後に成功</button>
+                <button class="filter-pill" data-run-filter="failed" type="button">失敗</button>
+              </div>
+              <button id="btn-refresh-runs" class="btn btn-sm" type="button">更新</button>
+            </div>
+          </div>
+          <div id="runs-table-wrap" class="overview-table-scroll"></div>
+        </div>
+
+        <!-- State B: Run Detail Inspector (Clean 3-pane) -->
+        <div id="runs-detail" class="runs-detail is-hidden">
+          <div class="detail-topbar">
+            <div class="header-title-group">
+              <button id="btn-runs-back" class="btn btn-sm" type="button">← 履歴一覧に戻る</button>
+              <h2 class="pane-title-lg" id="detail-run-goal"></h2>
+              <span id="detail-run-badge"></span>
+              <span class="mono muted" id="detail-run-id"></span>
+            </div>
+            <div class="pane-actions">
+              <span class="muted" id="detail-run-hint">← → キーでステップ移動</span>
+              <button id="btn-step-prev" class="btn btn-sm" type="button" disabled>前へ</button>
+              <button id="btn-step-next" class="btn btn-sm" type="button" disabled>次へ</button>
+            </div>
+          </div>
+
+          <div id="detail-fail-banner" class="fail-banner is-hidden"></div>
+
+          <div class="detail-3col">
+            <!-- Step Timeline -->
+            <aside class="pane">
+              <div class="pane-header">
+                <h3 class="pane-title">実行ステップ</h3>
+                <span class="mono muted" id="run-steps-summary"></span>
+              </div>
+              <div id="run-steps-list" class="list-scroll"></div>
+            </aside>
+
+            <!-- Frame Preview -->
+            <div class="pane pane-frame">
+              <div class="pane-header">
+                <span class="pane-title" id="inspector-frame-title">画面</span>
+                <label class="toggle-inline">
+                  <input type="checkbox" id="inspector-overlay-toggle" checked />
+                  <span>タップ位置を表示</span>
+                </label>
+              </div>
+              <div class="frame-stage-wrap">
+                <div id="inspector-stage" class="phone-stage phone-stage-lg"></div>
+              </div>
+            </div>
+
+            <!-- Decision Explanation -->
+            <aside class="pane">
+              <div class="pane-header">
+                <h3 class="pane-title">このステップの判断</h3>
+              </div>
+              <div id="inspector-telemetry" class="pane-body-scroll"></div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== View 3: 修復レビュー ==================== -->
+      <section id="view-heals" class="view" aria-label="修復レビュー">
+        <div class="split-2col">
+          <aside class="pane">
+            <div class="pane-header">
+              <h2 class="pane-title">要確認ステップ</h2>
+              <button id="btn-refresh-heals" class="btn btn-xs" type="button">更新</button>
+            </div>
+            <div class="filter-bar" id="heals-filter-bar">
+              <button class="filter-pill is-active" data-heal-filter="pending" type="button">未確認</button>
+              <button class="filter-pill" data-heal-filter="approved" type="button">学習承認</button>
+              <button class="filter-pill" data-heal-filter="patched" type="button">シナリオ反映済</button>
+              <button class="filter-pill" data-heal-filter="ignored" type="button">無視</button>
+              <button class="filter-pill" data-heal-filter="all" type="button">すべて</button>
+            </div>
+            <div id="heals-list" class="list-scroll"></div>
+          </aside>
+
+          <div class="pane">
+            <div class="pane-header">
+              <h2 class="pane-title" id="heal-detail-title">レビュー詳細</h2>
+              <span class="mono muted" id="heal-detail-key"></span>
+            </div>
+            <div id="heal-detail-body" class="pane-body-scroll">
+              <div class="empty-state">左の一覧から自動修復や大型AIが介入したステップを選ぶと、画面を見ながらシナリオ修正や学習承認ができます。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== View 4: 学習フライホイール ==================== -->
+      <section id="view-flywheel" class="view" aria-label="学習フライホイール">
+        <div class="flywheel-scroll">
+          <div class="flywheel-header">
+            <div>
+              <h2 class="pane-title-lg">学習フライホイール</h2>
+              <p class="muted">実行ログの蓄積状況を確認し、教師データの書き出しからローカル高速AI (weigh) の再学習までを行えます。</p>
+            </div>
+            <button id="btn-refresh-flywheel" class="btn btn-sm" type="button">更新</button>
+          </div>
+
+          <div id="flywheel-metrics" class="metrics-grid"></div>
+
+          <div class="flywheel-grid">
+            <div class="panel-box">
+              <div class="panel-box-header">
+                <h3>最近の実行の内訳</h3>
+                <div class="legend">
+                  <span><i class="swatch sw-s0"></i>S0 再生</span>
+                  <span><i class="swatch sw-s1"></i>S1 高速AI</span>
+                  <span><i class="swatch sw-s2"></i>S2 大型AI</span>
+                </div>
+              </div>
+              <div id="flywheel-runs-chart" class="chart-list"></div>
+            </div>
+
+            <div class="panel-box">
+              <div class="panel-box-header">
+                <h3>学習用データの操作バランス</h3>
+              </div>
+              <div id="flywheel-labels-chart" class="chart-list"></div>
+            </div>
+          </div>
+
+          <div class="flywheel-grid">
+            <div class="panel-box">
+              <div class="panel-box-header">
+                <h3>Step 1. 教師データを書き出す</h3>
+              </div>
+              <form id="form-export" class="form-stack">
+                <div class="form-row">
+                  <label>出力ファイル名（runs/distill/ 以下に保存）</label>
+                  <input class="input mono" name="out_name" value="distill_train.jsonl" required />
+                </div>
+                <div class="form-row-2">
+                  <div class="form-row">
+                    <label>対象ステップ</label>
+                    <select class="input" name="source_filter">
+                      <option value="all">すべて (S0 + S1 + S2)</option>
+                      <option value="s2">大型AI (S2) のみ</option>
+                      <option value="s1">高速AI (S1) のみ</option>
+                    </select>
+                  </div>
+                  <div class="form-row">
+                    <label>成功した実行のみ</label>
+                    <select class="input" name="only_succeeded">
+                      <option value="true">はい（推奨）</option>
+                      <option value="false">失敗も含める</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button class="btn btn-primary" type="submit">JSONL を書き出す</button>
+                  <span id="export-result" class="mono muted"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel-box">
+              <div class="panel-box-header">
+                <h3>Step 2. 次世代モデルを学習する</h3>
+              </div>
+              <form id="form-train" class="form-stack">
+                <div class="form-row-2">
+                  <div class="form-row">
+                    <label>ベースモデル</label>
+                    <select class="input mono" name="base_model_dir" id="train-base-select" required>
+                      <option value="">プロジェクトの既定モデル</option>
+                    </select>
+                  </div>
+                  <div class="form-row">
+                    <label>新しいモデル名</label>
+                    <input class="input mono" name="out_name" value="weigh-2b-ui-next" required />
+                  </div>
+                </div>
+                <div class="form-row">
+                  <label>学習データ (Step 1 で書き出したパス)</label>
+                  <input class="input mono" name="train_jsonl" id="train-jsonl-input" placeholder="Step 1 を実行すると自動入力されます" required />
+                </div>
+                <div class="form-row-3">
+                  <div class="form-row">
+                    <label>較正データ（任意）</label>
+                    <input class="input mono" name="calib_jsonl" placeholder="省略可" />
+                  </div>
+                  <div class="form-row">
+                    <label>エポック数</label>
+                    <input class="input mono" name="epochs" type="number" min="1" max="20" value="2" />
+                  </div>
+                  <div class="form-row">
+                    <label>学習率</label>
+                    <input class="input mono" name="lr" value="2e-5" />
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button class="btn btn-s1" type="submit" id="btn-start-train">学習を開始</button>
+                  <span id="train-result" class="mono muted"></span>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-box-header">
+              <h3>シナリオ別の安定性（フレーキー率・修復率）</h3>
+              <span class="muted text-sm">直近の実行履歴から自動集計</span>
+            </div>
+            <div id="flywheel-flakiness-table"></div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-box-header">
+              <h3>ローカルの高速AIモデル一覧</h3>
+              <span id="flywheel-weigh-dir-badge" class="muted"></span>
+            </div>
+            <div id="flywheel-models-table"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Compile Modal -->
+    <div id="modal-compile" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-compile-title">
+      <div class="modal-card">
+        <div class="pane-header">
+          <h2 class="pane-title" id="modal-compile-title">実行履歴からシナリオを生成</h2>
+          <button class="btn btn-xs" id="btn-close-compile" type="button">閉じる</button>
+        </div>
+        <form id="form-compile" class="modal-body form-stack">
+          <div class="form-row-2">
+            <div class="form-row">
+              <label>シナリオ名</label>
+              <input class="input" name="name" placeholder="app_smoke" required />
+            </div>
+            <div class="form-row">
+              <label>対象アプリ（任意）</label>
+              <input class="input mono" name="app" placeholder="com.example.myapp" />
+            </div>
+          </div>
+          <div class="form-row">
+            <label>元にする実行履歴を選択</label>
+            <div id="compile-runs-checklist" class="checklist-box"></div>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">シナリオを生成</button>
+            <span id="compile-status" class="muted"></span>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Missing-ID Report Modal -->
+    <div id="modal-report" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-report-title">
+      <div class="modal-card report-modal-card">
+        <div class="pane-header">
+          <div class="header-title-group">
+            <h2 class="pane-title" id="modal-report-title">ID 未設定レポート</h2>
+            <span id="report-summary-badges" class="pane-actions"></span>
+          </div>
+          <div class="pane-actions">
+            <label class="toggle-inline">
+              <input type="checkbox" id="report-weak-only" />
+              <span>要対応（座標依存）のみ</span>
+            </label>
+            <button class="btn btn-xs" id="btn-report-copy-md" type="button">Markdownコピー</button>
+            <a class="btn btn-xs btn-primary" id="btn-report-open-html" href="#" target="_blank" rel="noopener">HTMLで開く</a>
+            <button class="btn btn-xs" id="btn-close-report" type="button">閉じる</button>
+          </div>
+        </div>
+        <div id="report-modal-body" class="modal-body list-scroll report-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- New Scenario Modal -->
+    <div id="modal-new-scenario" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-new-sc-title">
+      <div class="modal-card modal-card-sm">
+        <div class="pane-header">
+          <h2 class="pane-title" id="modal-new-sc-title">新しいシナリオを作成</h2>
+          <button class="btn btn-xs" id="btn-close-new-sc" type="button">閉じる</button>
+        </div>
+        <form id="form-new-scenario" class="modal-body form-stack">
+          <div class="form-row">
+            <label>シナリオ名</label>
+            <input class="input" name="name" id="new-sc-name" placeholder="例: login_smoke" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label>対象アプリ（任意）</label>
+              <input class="input mono" name="app" id="new-sc-app" placeholder="com.example.myapp" />
+            </div>
+            <div class="form-row">
+              <label>OS（任意）</label>
+              <select class="input" name="platform" id="new-sc-platform">
+                <option value="">自動</option>
+                <option value="ios">iOS</option>
+                <option value="android">Android</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">作成して編集</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Live Job Log Drawer -->
+    <div id="job-drawer" class="job-drawer is-hidden">
+      <div class="job-drawer-header">
+        <div class="header-title-group">
+          <span class="dot dot-run" id="job-drawer-dot"></span>
+          <strong id="job-drawer-title">実行ログ</strong>
+          <span class="mono muted" id="job-drawer-status"></span>
+        </div>
+        <div class="pane-actions">
+          <button id="btn-job-open-run" class="btn btn-xs btn-s0 is-hidden" type="button">実行結果を見る →</button>
+          <button id="btn-job-drawer-abort" class="btn btn-xs btn-danger" type="button">緊急停止</button>
+          <button id="btn-job-drawer-close" class="btn btn-xs" type="button">閉じる</button>
+        </div>
+      </div>
+      <pre id="job-drawer-logs" class="job-logs mono"></pre>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

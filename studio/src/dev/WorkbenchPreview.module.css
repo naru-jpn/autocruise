@@ -1,0 +1,73 @@
+.rows button {
+  display: grid;
+  grid-template-columns: 24px 22px 68px 1fr auto;
+}
+.rows button span:first-child, .path { font-size: var(--text-small); color: var(--secondary); }
+.path { padding: var(--space-4) var(--space-4) 0; }
+.folder { display: flex; align-items: center; gap: 6px; padding: 10px; cursor: pointer; }
+details:not([open]) .folder svg:first-child { transform: rotate(-90deg); }
+.pass { color: var(--success); }
+.fail { color: var(--danger); }
+.inspector { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+.stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+}
+.screen {
+  width: min(84cqw, 44cqh);
+  aspect-ratio: 0.48;
+  background: #fff url("./lake.svg") center top / 100% auto no-repeat;
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  color: #162f32;
+  border-radius: 12% / 6%;
+  box-shadow: 0 0 0 4px #262b30, 0 12px 25px #17253625;
+}
+.screen > strong { font-size: 8cqw; letter-spacing: -0.5cqw; margin-left: 8%; }
+.clock { font-size: 4cqw; font-weight: 600; padding: 5% 9% 8%; }
+.clock::after, .screen::after {
+  content: "";
+  position: absolute;
+  left: 33%;
+  width: 34%;
+  height: 5%;
+  top: 2%;
+  border-radius: 10cqw;
+  background: #141719;
+}
+.screen::after { top: 97%; height: 1%; }
+.sheet { position: absolute; inset: 39% 0 0; background: white; padding: 8%; border-radius: 8cqw 8cqw 0 0; }
+.sheet b { font-size: 8cqw; letter-spacing: -.35cqw; }
+.sheet > div, .search {
+  display: flex;
+  gap: 3cqw;
+  align-items: center;
+  border: 1px solid #dfe6e6;
+  padding: 3cqw;
+  border-radius: 4cqw;
+  margin-top: 5cqw;
+  font-size: 5cqw;
+  position: relative;
+}
+.sheet small { display: block; color: #506365; font-size: 4cqw; }
+.screen .search { background: #063f40; color: white; justify-content: center; padding: 5cqw; font-weight: 600; }
+.sheet [data-id] { outline: 2px solid #2054ca; outline-offset: 2px; }
+.sheet [data-id]::after {
+  content: attr(data-id);
+  position: absolute;
+  bottom: calc(100% + 5px);
+  right: -5px;
+  color: white;
+  background: #2054ca;
+  font: 4cqw/1.6 var(--font-code);
+  padding-inline: 5px;
+}
+.overlay { position: absolute; inset: 0; background: #0c222c77; display: grid; place-items: center; }
+.overlay > div { width: 82%; background: white; border-radius: 6cqw; padding: 7cqw; text-align: center; font-size: 5cqw; }
+.overlay b { display: block; font-size: 6cqw; margin-bottom: 3cqw; }
+@media (max-width: 520px) {
+  .rows button { grid-template-columns: 12px 16px 46px 1fr auto; padding-inline: 8px; }
+}

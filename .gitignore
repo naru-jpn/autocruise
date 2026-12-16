@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+local/
+runs/
+reports/
+dist/
+*.egg-info/
+.ruff_cache/
+
+# Studio frontend
+/studio/node_modules/
+!/studio/src/**/runs/
+/studio/tools/api/node_modules/
+
+# Local execution journals and temporary evidence
+.studio-*/
+.autocruise/
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Local design notes and device experiments
+/.development/
+/experiments/

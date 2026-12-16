@@ -1,0 +1,8 @@
+[project]
+name = "Library"
+demo = true
+app = "demo.library"
+runs_dir = ".autocruise/runs"
+
+[ai]
+enabled = false

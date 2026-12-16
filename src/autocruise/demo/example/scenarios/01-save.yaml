@@ -1,0 +1,5 @@
+name: Save a book
+steps:
+  - tap: { id: book-passage }
+  - tap: { id: save-book }
+  - expect: { visible: { text: Saved to reading list } }

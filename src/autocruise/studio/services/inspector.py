@@ -1,0 +1,147 @@
+"""Read-only Inspector snapshots. Keep pixels and element geometry together."""
+
+from base64 import b64encode
+from contextlib import contextmanager
+from dataclasses import dataclass
+from time import time
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from autocruise.core.models import DeviceInfo, Element, Observation
+from autocruise.devices.rein import ReinClient, ReinError
+from autocruise.targeting import Context, Evidence
+
+from ..errors import Problem
+from ..state import StudioSettings
+from .leases import DeviceLeases
+
+
+class Capture(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    grant: str = ""
+    serial: str = Field(min_length=1)
+    detailed: bool = False
+    resolution: Literal["logical", "native"] = "logical"
+
+
+class LocatorRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    selected: int
+    elements: list[Element]
+
+    def selection(self) -> Element:
+        lookup = {el.index: el for el in self.elements}
+        if len(lookup) != len(self.elements) or self.selected not in lookup:
+            raise Problem(422, "invalid_request", "Select an element from a single screen.")
+        return lookup[self.selected]
+
+
+class ElementMetadata(BaseModel):
+    drawing_order: int | None = None
+    window_layer: int | None = None
+
+
+class Screen(BaseModel):
+    metadata: list[ElementMetadata] | None = None
+    fresh: bool = False
+    id: str
+    captured_at: float
+    source: Literal["device", "session"]
+    device: DeviceInfo
+    elements: list[Element]
+    media_type: Literal["image/jpeg", "image/png", "image/webp"]
+    image: str
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    device: DeviceInfo
+    observation: Observation
+    captured_at: float
+
+    def evidence(self, key: str, owner: str) -> Evidence:
+        device = self.device
+        context = Context(device.serial, owner, key, device.screen_width, device.screen_height)
+        return Evidence.capture(self.observation, context)
+
+    def screen(self, source: Literal["device", "session"], key: str) -> Screen:
+        obs = self.observation
+        if not obs.screenshot_bytes or obs.image_media_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise Problem(502, "device_unavailable", "No supported image was returned. Refresh the screen.")
+        metadata = None
+        if obs.hierarchy is not None:
+            metadata = []
+            for path in obs.hierarchy.paths:
+                node = obs.hierarchy.nodes[path]
+                metadata.append(
+                    ElementMetadata(
+                        drawing_order=node.drawing_order,
+                        window_layer=node.window.layer if node.window else None,
+                    )
+                )
+        return Screen(
+            metadata=metadata,
+            fresh=obs.fresh,
+            id=key,
+            captured_at=self.captured_at,
+            source=source,
+            device=self.device,
+            elements=obs.elements,
+            media_type=obs.image_media_type,
+            image=b64encode(obs.screenshot_bytes).decode("ascii"),
+        )
+
+
+class Inspector:
+    def __init__(self, settings: StudioSettings, leases: DeviceLeases):
+        self.settings = settings
+        self.leases = leases
+        self.library = None
+        if settings.demo:
+            from autocruise.demo.library import Library
+
+            self.library = Library()
+
+    @contextmanager
+    def client(self, timeout=5):
+        try:
+            if self.library:
+                yield self.library
+                return
+            with ReinClient(
+                base_url=self.settings.rein_url, token=self.settings.rein_token, timeout=timeout
+            ) as client:
+                yield client
+        except ReinError as exc:
+            if exc.code == "not_found":
+                raise Problem(404, "not_found", "Device disconnected. Find devices again.") from exc
+            raise Problem(
+                502, "device_unavailable", "Check rein serve and unlock the device, then retry."
+            ) from exc
+
+    def devices(self) -> list[DeviceInfo]:
+        with self.client() as client:
+            return client.list_devices()
+
+    def capture(self, request: Capture, authorize) -> tuple[Screen, Evidence]:
+        # Resolve by exact serial. Never fall back to another attached device.
+        try:
+            with self.leases.preview(request.serial) as validate, self.client(timeout=190) as client:
+                viewer = authorize()
+                if self.settings.demo:
+                    client = viewer.library
+                device = client.resolve_device(request.serial)
+                if (device.serial, device.platform) != (request.serial, viewer.grant.platform):
+                    raise HTTPException(409)
+                authorize()
+                capture = client.observe_for_review if request.detailed else client.observe
+                observation = capture(device, 1, annotate=False, logical=request.resolution == "logical")
+                snapshot = Snapshot(device, observation, time())
+                screen = snapshot.screen("device", uuid4().hex)
+                validate()
+        except HTTPException as exc:
+            raise Problem(409, "device_busy", "Device in use. Refresh after execution finishes.") from exc
+        return screen, snapshot.evidence(screen.id, request.grant)

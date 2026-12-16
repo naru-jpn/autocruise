@@ -1,0 +1,12 @@
+name: Remove a saved book
+steps:
+  - tap: { id: book-passage }
+  - tap: { id: save-book }
+  - expect: { visible: { id: saved } }
+  - tap: { id: back }
+  - tap: { id: reading-list }
+  - tap: { id: book-passage }
+  - tap: { id: remove }
+  - tap: { id: confirm-remove }
+  - tap: { id: back }
+  - expect: { visible: { text: No saved books } }
