@@ -9,7 +9,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, Literal
 
 import anyio
-from fastapi import HTTPException, Response
+from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from autocruise.core.models import DeviceInfo
@@ -28,6 +28,7 @@ MEDIA = "application/vnd.autocruise.preview.v1"
 MAX_RECORD = 8 * 1024 * 1024 + 33
 HEARTBEAT = 1.0
 WRITE_TIMEOUT = 2.0
+RESTART_TIMEOUT = 4.0
 # A torn-down USB connection may surface as EOF before a device notification.
 SOURCE_LOSS = {
     "device_disconnected",
@@ -56,6 +57,7 @@ class Viewer:
     device: DeviceInfo
     expires: float
     streaming: bool = False
+    restart: anyio.Event | None = None
     library: "Library | None" = None
     frames: controls.Frames = field(default_factory=controls.Frames)
     # Allow a click racing the next preview. Never retain images or element text.
@@ -316,16 +318,35 @@ def register(router, inspector, sessions):
         response_class=Response,
         responses={200: {"content": {MEDIA: {"schema": {"type": "string", "format": "binary"}}}}},
     )
-    def preview(ticket: Ticket):
+    async def preview(ticket: Ticket, request: Request):
+        # A browser abort returns before the previous reader has closed its USB
+        # transport. Allow one successor per selection, without blocking the
+        # event loop or keeping the admission lock during cleanup.
         viewer = lookup(ticket.grant)
         with lock:
-            if viewer.streaming:
+            if viewer.restart is not None:
                 raise expired()
-            viewer.streaming = True
+            pending = viewer.restart = anyio.Event() if viewer.streaming else None
+
+        try:
+            if pending is not None:
+                with anyio.move_on_after(RESTART_TIMEOUT):
+                    await pending.wait()
+                if not pending.is_set() or await request.is_disconnected():
+                    raise expired()
+            with lock:
+                if lookup(ticket.grant) is not viewer or viewer.streaming:
+                    raise expired()
+                viewer.streaming = True
+        finally:
+            with lock:
+                viewer.restart = None
 
         def release():
             with lock:
                 viewer.streaming = False
+                if viewer.restart is not None:
+                    viewer.restart.set()
 
         if viewer.library is not None:
             from .demo import library_preview

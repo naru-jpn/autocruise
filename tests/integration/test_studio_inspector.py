@@ -392,3 +392,68 @@ def test_control_requires_live_permission_and_expires_on_release(preview, monkey
     assert client.post(url + "/release", json=permission).status_code == 204
     assert client.post(route, json=command).status_code == 409
     assert rein.send_gesture.call_count == 1
+
+
+@pytest.mark.parametrize("outcome", ["restart", "revoke", "timeout"])
+def test_restart_while_previous_preview_closes(preview, monkeypatch, outcome):
+    from contextlib import contextmanager
+    from time import monotonic, sleep
+    from uuid import uuid4
+
+    from autocruise.devices.capture import StreamEnded
+    from autocruise.studio.api import previews
+
+    client, rein = preview
+    viewers = []
+    factory = previews.Viewer
+
+    def create(*args):
+        viewers.append(factory(*args))
+        return viewers[-1]
+
+    monkeypatch.setattr(previews, "Viewer", create)
+    ticket = select(client)
+    url = "/api/v1/previews"
+    closing = Event()
+    finish = Event()
+    generations = []
+
+    @contextmanager
+    def view(*args):
+        reader = Mock(generation=uuid4())
+        reader.read.return_value = StreamEnded("private")
+        generations.append(reader.generation)
+        yield reader
+        if len(generations) == 1:
+            closing.set()
+            assert finish.wait(5)
+
+    monkeypatch.setattr(client.app.state.capture, "view", view)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(client.post, url, json=ticket)
+        try:
+            assert closing.wait(2)
+            if outcome == "timeout":
+                monkeypatch.setattr(previews, "RESTART_TIMEOUT", 0.05)
+                assert client.post(url, json=ticket).status_code == 409
+                assert viewers[0].restart is None
+                assert viewers[0].streaming
+            else:
+                second = pool.submit(client.post, url, json=ticket)
+                deadline = monotonic() + 2
+                while viewers[0].restart is None and monotonic() < deadline:
+                    sleep(0.005)
+                assert viewers[0].restart is not None
+                assert client.post(url, json=ticket).status_code == 409
+                assert not second.done()
+                if outcome == "revoke":
+                    client.post("/api/v1/selections/release", json=ticket).raise_for_status()
+            assert len(generations) == 1
+        finally:
+            finish.set()
+        first.result(timeout=2).raise_for_status()
+        if outcome != "timeout":
+            assert second.result(timeout=2).status_code == (200 if outcome == "restart" else 409)
+    assert len(generations) == (2 if outcome == "restart" else 1)
+    assert not viewers[0].streaming and viewers[0].restart is None
+    rein.send_gesture.assert_not_called()
