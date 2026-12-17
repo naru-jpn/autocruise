@@ -26,7 +26,8 @@ in each terminal before changing to your project directory.
 
 1. [Set up device automation](tools.md#device-automation) or run your own
    [rein](https://github.com/naru-jpn/rein#installation) server.
-2. Unlock your device. Use `autocruise rein devices` for a managed install
+2. Prepare [Android](tools.md#android), [a physical iPhone](tools.md#physical-iphone)
+   or [iOS Simulator](tools.md#ios-simulator). Unlock your device. Use `autocruise rein devices` for a managed install
    or `rein devices` for a standalone install.
 3. [Create a project for your app](quickstart.md#connect-your-own-app).
    Run `autocruise doctor` to check configuration and **Find devices** in Studio to connect.

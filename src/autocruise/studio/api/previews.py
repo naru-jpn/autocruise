@@ -237,7 +237,8 @@ def register(router, inspector, sessions):
         try:
             if request.kind == "device":
                 before = coordinator.leases.epoch(request.target)
-                with inspector.client() as client:
+                # A cold XCUITest launch can take up to three minutes in rein.
+                with inspector.client(timeout=190) as client:
                     device = client.resolve_device(request.target)
                 if device.serial != request.target:
                     raise expired()

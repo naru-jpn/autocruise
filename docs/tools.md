@@ -35,23 +35,66 @@ reinstalling rein. A verified copy is reused offline. Restart Studio after
 setup and choose **Start live**. No extra flags are needed.
 Removing managed rein also removes that copy of scrcpy-server.
 
-Follow [rein's platform instructions](https://github.com/naru-jpn/rein/blob/main/docs/setup.md)
-using `autocruise rein` in place of `rein`. Android needs Platform-Tools
-on PATH, a running ADB server and an authorized USB connection or emulator. iOS needs Xcode.
-For a physical iPhone, sign the agent with your Apple development team.
+Choose your target below. With standalone rein, replace `autocruise rein`
+with `rein` and run the commands on the Mac or Linux host running the server.
+
+### Android
+
+Install Android SDK Platform-Tools, put `adb` on PATH and start an emulator
+or connect an unlocked device with USB debugging enabled. Accept the USB
+debugging prompt on the device.
 
 ```sh
 adb start-server
 autocruise rein doctor android
-autocruise rein setup ios --team ABCDE12345  # Replace with your team ID
+autocruise rein devices
+```
+
+### Physical iPhone
+
+**Find devices** can list an iPhone before the signed agent is ready.
+Selecting it starts the agent. Prepare it on the Mac running rein first.
+
+1. Install Xcode, sign in with your Apple Account and choose a development
+   team. Find its 10-character Team ID in your Apple Developer account under
+   [Membership details](https://developer.apple.com/help/glossary/team-id/).
+2. Connect the unlocked iPhone by USB, trust the Mac and enable Developer
+   Mode. Pair it in Xcode and wait for preparation to finish. Enable UI
+   Automation in Developer settings if available.
+3. Replace `ABCDE12345` below with your Team ID. Setup builds the agent
+   locally and allows Xcode to update provisioning profiles.
+
+```sh
+autocruise rein setup ios --team ABCDE12345
 autocruise rein doctor ios
 autocruise rein devices
 ```
 
-Run only the commands for your platform. In your project, run
-`autocruise studio` and choose **Find devices**. The first device action
-may install or refresh rein's agent. Removing a host tool leaves device
-apps and signing settings alone.
+Look for **device agent is available** and your iPhone in the device list.
+A warning about the simulator alone does not block a physical device.
+If you previously used a custom bundle prefix, pass the same
+`--bundle-prefix` to setup. See [rein’s signing options](https://github.com/naru-jpn/rein/blob/main/docs/setup.md#physical-device).
+
+In Studio, choose **Find devices** and select the iPhone, or click **Retry**
+after setup. Keep it unlocked. The first launch may take a few minutes.
+Respond to any developer trust or UI Automation prompts on the iPhone.
+When the snapshot appears, choose **Start live**. If Studio reports that
+the agent is missing after a rein or Xcode update, repeat the setup command.
+
+### iOS Simulator
+
+Install Xcode and a compatible simulator runtime, then boot a simulator.
+You can omit the development team for this target.
+
+```sh
+autocruise rein setup ios
+autocruise rein doctor ios
+autocruise rein devices
+```
+
+In your project, run `autocruise studio` and choose **Find devices**.
+The first device action may install or refresh rein's agent. Removing
+a host tool leaves device apps and signing settings alone.
 
 ## Local AI
 

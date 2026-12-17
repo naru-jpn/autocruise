@@ -244,3 +244,16 @@ def test_studio_prefers_explicit_server_and_skips_demo(tmp_path, monkeypatch):
     assert main(["studio", "--scrcpy-server", str(override)]) == 0
     assert main(["demo", "--dir", str(tmp_path / "library")]) == 0
     assert seen == [scrcpy.managed_server(), override, None]
+
+
+def test_macos_setup_explains_signing_without_running_it(monkeypatch, capsys):
+    from autocruise.cli.commands import tools
+
+    monkeypatch.setattr(tools.sys, "platform", "darwin")
+    monkeypatch.setattr(tools, "change", lambda *args, **kwargs: "installed")
+    assert main(["setup", "--device", "--yes"]) == 0
+    output = capsys.readouterr().out
+    assert "Apple development team ID" in output
+    assert "autocruise rein setup ios --team ABCDE12345" in output
+    assert "Simulator only: autocruise rein setup ios" in output
+    assert "autocruise rein doctor ios" in output

@@ -132,5 +132,9 @@ def execute(args):
         print(f"{scrcpy.NAME}: SHA-256 verified. Restart any open Studio to use it.")
         print("Android: run adb start-server, then autocruise rein doctor android.")
         if sys.platform == "darwin":
-            print("iOS: run autocruise rein doctor ios.")
+            print("iPhone: pair in Xcode, enable Developer Mode and unlock the device.")
+            print("  Replace ABCDE12345 with your 10-character Apple development team ID.")
+            print("  autocruise rein setup ios --team ABCDE12345")
+            print("Simulator only: autocruise rein setup ios")
+            print("Check the agent for your target: autocruise rein doctor ios")
     return 0

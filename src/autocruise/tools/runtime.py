@@ -148,3 +148,7 @@ def lifecycle():
 def ensure(tool, url, token=None, model=None):
     if _active and url.rstrip("/") == URLS[tool] and os.environ.get("AUTOCRUISE_AUTOSTART") != "0":
         _active.ensure(tool, token, model)
+
+
+def is_managed(tool, url):
+    return bool(_active and url.rstrip("/") == URLS[tool] and tool in _active.held)

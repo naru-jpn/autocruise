@@ -89,6 +89,7 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
     freezeNext.current = false;
     resumeVideo.current = false;
     setUnavailable(false);
+    fail("");
     setDevice(next);
     setLive(false);
     connect(false);
@@ -103,7 +104,7 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
     connect(true);
     try {
       const result = unwrap(await client.POST("/selections", {
-        body: {kind: execution ? "execution" : "device", target}, signal: AbortSignal.timeout(10000),
+        body: {kind: execution ? "execution" : "device", target}, signal: AbortSignal.timeout(execution ? 10000 : 200000),
       }));
       if (id !== attempt.current || document.hidden) {
         release(result.grant);
@@ -111,9 +112,10 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
       }
       setTicket({grant: result.grant, owner: target});
       setLive(execution);
-    } catch {
+    } catch (reason) {
       if (id === attempt.current && execution) setUnavailable(true);
-      else if (id === attempt.current) fail("Could not select device. Disconnect and try again.");
+      else if (id === attempt.current) fail(reason instanceof StudioError ? reason.message :
+        "Could not select device. Check the connection and retry.");
     } finally {
       if (id === attempt.current) connect(false);
     }

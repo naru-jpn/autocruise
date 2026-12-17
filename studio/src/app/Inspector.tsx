@@ -90,7 +90,9 @@ export function Inspector({ state, control }: { state: InspectorState; control: 
           {state.streaming && <Button variant="quiet" onClick={() => { control.stop(); state.stopLive(); }}>Stop live</Button>}
           {!frozen && !paused && !state.streaming && state.canStream && (state.demo || typeof VideoDecoder !== "undefined") &&
             <Button variant="quiet" disabled={state.connecting} onClick={state.startLive}>{state.connecting ? "Connecting…" : "Start live"}</Button>}
-          {!state.streaming && (!session || paused) && <IconButton label="Refresh screen" disabled={state.refreshing} onClick={() => refresh()}><RefreshCw /></IconButton>}
+          {device && !session && !state.selectionGrant && error && !state.connecting &&
+            <Button variant="quiet" onClick={() => select(device)}>Retry</Button>}
+          {!state.streaming && (session ? paused : state.selectionGrant) && <IconButton label="Refresh screen" disabled={state.refreshing} onClick={() => refresh()}><RefreshCw /></IconButton>}
           <IconButton disabled={!screen && !state.streaming} label={frozen ? session ? "Follow execution" : "Resume live" : "Freeze screen"}
             onClick={() => { control.stop(); freeze(!frozen); }}>{frozen ? <Play /> : <Pause />}</IconButton>
         </div>
@@ -114,6 +116,8 @@ export function Inspector({ state, control }: { state: InspectorState; control: 
         {state.live ? null : screen ? <Picker state={state} screen={screen} /> :
           <div className={css.center} role={error ? "alert" : "status"}>{error || (paused ?
             "Refresh to inspect the paused device." :
+            device?.platform === "ios" && state.connecting && !state.selectionGrant ?
+            "Connecting to the iOS agent… First launch may take a few minutes." :
             session ? "Waiting for the next observation…" : "Reading the device screen…")}</div>}
         {state.unavailable && !error && <div className={css.warning} role="status">
           Live video unavailable. {session ? "Following execution observations." : "Using snapshots."}

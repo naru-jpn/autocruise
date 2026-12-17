@@ -496,3 +496,18 @@ def test_stop_without_http_disconnect_only_ends_matching_preview(preview, monkey
             stream.result(timeout=2).raise_for_status()
             previous = current
     rein.send_gesture.assert_not_called()
+
+
+@pytest.mark.parametrize("suffix", ["", " --team <TEAM_ID>"])
+@pytest.mark.parametrize("managed", [True, False])
+def test_selection_explains_missing_ios_agent(preview, suffix, managed, monkeypatch):
+    monkeypatch.setattr(inspector, "is_managed", lambda *args: managed)
+    client, rein = preview
+    rein.resolve_device.side_effect = ReinError("no matching iOS agent; run rein setup ios" + suffix)
+    response = client.post("/api/v1/selections", json={"kind": "device", "target": "sim"})
+    assert response.status_code == 502
+    message = response.json()["error"]["message"]
+    assert ("autocruise rein" in message) == managed
+    assert "rein setup ios" + suffix.replace("<TEAM_ID>", "ABCDE12345") in message
+    assert ("--team" in message) == bool(suffix)
+    rein.observe.assert_not_called()

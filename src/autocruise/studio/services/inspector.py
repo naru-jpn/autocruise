@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from autocruise.core.models import DeviceInfo, Element, Observation
 from autocruise.devices.rein import ReinClient, ReinError
 from autocruise.targeting import Context, Evidence
+from autocruise.tools.runtime import is_managed
 
 from ..errors import Problem
 from ..state import StudioSettings
@@ -116,6 +117,17 @@ class Inspector:
             ) as client:
                 yield client
         except ReinError as exc:
+            # Only map known setup hints. Other rein failures may contain device identifiers.
+            setup = "no matching iOS agent; run rein setup ios"
+            if exc.message in (setup, setup + " --team <TEAM_ID>"):
+                command = "rein setup ios"
+                if is_managed("rein", self.settings.rein_url):
+                    command = "autocruise " + command
+                if exc.message != setup:
+                    command += " --team ABCDE12345 (replace ABCDE12345 with your Apple team ID)"
+                raise Problem(
+                    502, "device_unavailable", f"iOS agent not ready. Run {command}, then retry."
+                ) from exc
             if exc.code == "startup":
                 raise Problem(502, "device_unavailable", exc.message) from exc
             if exc.code == "not_found":
