@@ -1,4 +1,4 @@
-# autocruise
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/passage-mark-dark.svg"><img align="absmiddle" src="docs/assets/passage-mark.svg" width="44" height="44" alt=""></picture> autocruise
 
 **Mobile automation for humans and AI agents.**
 
