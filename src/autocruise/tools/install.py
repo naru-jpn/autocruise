@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 
 import httpx
 
-from . import busy, executable, installed, lock, root
+from . import busy, executable, installed, lock, root, scrcpy
 
 WEIGH_REV = "169938ec10028b7bdb04a26ad68069854f31f38d"
 REIN_REV = "96cff17318c93d19111beb8c1d6d1ea84bd18deb"
@@ -144,6 +144,8 @@ def change(tool, *, archive=None, model=None, remove=False, update=False):
         if not remove and old and not update and not archive and executable(tool, old).is_file():
             revision = WEIGH_REV if tool == "weigh" else REIN_REV
             if old["revision"] == revision and old.get("model") == model:
+                if tool == "rein" and scrcpy.ensure_server(root() / old["dir"]):
+                    return "installed Android live video support"
                 return "already installed"
         if busy(tool, "users") or busy(tool, "running"):
             raise ValueError(f"{tool} is in use. Close active sessions and retry after idle shutdown.")
@@ -156,6 +158,7 @@ def change(tool, *, archive=None, model=None, remove=False, update=False):
                 if tool == "rein":
                     folder.mkdir(mode=0o700)
                     data = install_rein(folder, archive)
+                    scrcpy.ensure_server(folder)
                 else:
                     data = install_weigh(folder, model)
                 (folder / ".managed").touch()

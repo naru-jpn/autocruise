@@ -10,6 +10,7 @@ from autocruise.project.workspace import (
     register_project,
     resolve_project_paths,
 )
+from autocruise.tools.scrcpy import managed_server
 
 
 def register(sub, cfg: AutocruiseConfig) -> None:
@@ -68,7 +69,7 @@ def register(sub, cfg: AutocruiseConfig) -> None:
         help="Use native USB playback for audio checks without a configured source",
     )
     p_ui.add_argument(
-        "--scrcpy-server", type=Path, help="Path to the verified scrcpy-server-v4.0 for Android capture"
+        "--scrcpy-server", type=Path, help="Override the managed scrcpy-server-v4.0 for Android capture"
     )
     p_ui.set_defaults(handler=_cmd_ui)
 
@@ -104,7 +105,7 @@ def _cmd_ui(args: argparse.Namespace) -> int:
     settings = StudioSettings(
         workspace_dir=paths.root,
         device_playback=args.device_playback,
-        scrcpy_server=args.scrcpy_server,
+        scrcpy_server=args.scrcpy_server or (None if cfg.demo else managed_server()),
         scenarios_dir=args.scenarios_dir or paths.scenarios_dir,
         runs_dir=args.runs_dir or paths.runs_dir,
         models_dir=paths.models_dir,

@@ -20,6 +20,7 @@ from autocruise.execution.failures import StopExecution
 from autocruise.project.config import load_config
 from autocruise.tools import URLS, busy, executable, installed
 from autocruise.tools.runtime import ServiceError, ensure, lifecycle
+from autocruise.tools.scrcpy import NAME, managed_server
 
 
 def register(sub, cfg):
@@ -75,6 +76,12 @@ def execute(args):
                     if ok and state == "on demand":
                         standby[tool] = info
                     detail = info.get("model") or info.get("version")
+                    if tool == "rein":
+                        detail += (
+                            f" · {NAME} verified"
+                            if managed_server()
+                            else " · For Android live video, run autocruise setup --device"
+                        )
                     add(
                         tool,
                         ok,

@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from autocruise.tools import MODELS, executable, installed, root
+from autocruise.tools import MODELS, executable, installed, root, scrcpy
 from autocruise.tools.install import REIN_REV, REIN_SHA256, WEIGH_REV, archive_name, change
 
 
@@ -18,7 +18,7 @@ def register(sub, cfg):
         ("uninstall", "Remove managed tools and preserve projects and shared caches."),
     ):
         p = sub.add_parser(command, description=description)
-        p.add_argument("--device", action="store_true", help="Device automation (rein)")
+        p.add_argument("--device", action="store_true", help="Device automation and Android live video")
         p.add_argument("--ai", action="store_true", help="Local AI (weigh)")
         p.add_argument(
             "-y", "--yes", action="store_true", help="Confirm the selected changes without prompting"
@@ -79,6 +79,7 @@ def execute(args):
     else:
         if device:
             print(f"rein · {REIN_REV[:8]} · ADB: {shutil.which('adb') or 'not on PATH'}")
+            print(f"Android live video · {scrcpy.NAME} · verify or download from GitHub")
             if sys.platform == "darwin":
                 developer = os.getenv("DEVELOPER_DIR")
                 if not developer and shutil.which("xcode-select"):
@@ -128,6 +129,7 @@ def execute(args):
         )
         print(f"{tool}: {status}")
     if not remove and device:
+        print(f"{scrcpy.NAME}: SHA-256 verified. Restart any open Studio to use it.")
         print("Android: run adb start-server, then autocruise rein doctor android.")
         if sys.platform == "darwin":
             print("iOS: run autocruise rein doctor ios.")

@@ -205,9 +205,10 @@ start Studio with the following option.
 autocruise studio --device-playback
 ```
 
-For an Android 13+ device, also pass
-`--scrcpy-server /path/to/scrcpy-server-v4.0`. See the
-[USB prerequisites](capture.md). The server path alone enables no audio.
+For Android 13+ playback, use the server installed by
+[`autocruise setup --device`](tools.md#device-automation) or pass a verified
+server with `--scrcpy-server`. See the [USB prerequisites](capture.md).
+Installing the server alone enables no audio.
 Native capture requires a local rein endpoint and a verified USB target.
 The `ios:<filter>` form additionally checks the matching iOS name or ID.
 The playback option controls audio verification independently of Inspector video.
@@ -228,7 +229,10 @@ Debug or Step at that device.
 **Snapshot** follows the device through periodic observations. Choose
 **Start live** for smooth, read-only video on a local USB device. This
 requires H.264 decoding via WebCodecs and the [USB prerequisites](capture.md).
-For Android, start Studio with `--scrcpy-server /path/to/scrcpy-server-v4.0`.
+For Android, run `autocruise setup --device` once and restart Studio.
+To use a separate copy, pass `--scrcpy-server /path/to/scrcpy-server-v4.0`.
+If Studio falls back to snapshots, check `autocruise doctor` and confirm
+that `adb devices -l` lists your authorized USB device.
 No audio is sent to the browser. If the device or decoder is unavailable,
 Inspector continues with snapshots. **Stop live** returns to snapshots. Reconnecting an iPhone shortly after
 disconnecting may take several seconds while macOS rediscovers the device.

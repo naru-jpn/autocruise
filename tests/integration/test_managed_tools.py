@@ -8,6 +8,7 @@ import socket
 import sys
 import tarfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -16,7 +17,7 @@ import pytest
 from autocruise.cli.main import main
 from autocruise.devices.rein import ReinClient
 from autocruise.project.config import load_config
-from autocruise.tools import MODELS, URLS, busy, executable, install, installed, lock, root, runtime
+from autocruise.tools import MODELS, URLS, busy, executable, install, installed, lock, root, runtime, scrcpy
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Managed tools use process locks")
 
@@ -27,6 +28,14 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTOCRUISE_TOOLS_HOME", str(tmp_path / "tools"))
     monkeypatch.delenv("AUTOCRUISE_AUTOSTART", raising=False)
     monkeypatch.delenv("REIN_URL", raising=False)
+    monkeypatch.setattr(scrcpy, "DIGEST", hashlib.sha256(b"server").hexdigest())
+    monkeypatch.setattr(httpx, "stream", fake_download)
+
+
+@contextmanager
+def fake_download(method, url, **kwargs):
+    assert method == "GET" and url == scrcpy.URL
+    yield httpx.Response(200, request=httpx.Request(method, url), content=b"server")
 
 
 def archive(tmp_path, script=None, extra=None):
@@ -177,3 +186,61 @@ HTTPServer(("127.0.0.1",{port}),Handler).serve_forever()
         time.sleep(0.1)
     assert not busy("rein", "running")
     assert not runtime.ready("rein", url)
+
+
+def test_add_capture_to_running_rein_and_repair(tmp_path, monkeypatch):
+    install.change("rein", archive=archive(tmp_path))
+    path = scrcpy.managed_server()
+    info = installed("rein")
+    path.unlink()
+    with lock("rein", "users", shared=True), lock("rein", "running"):
+        assert main(["setup", "--device", "--yes"]) == 0
+        assert path.read_bytes() == b"server"
+        path.write_bytes(b"damaged")
+        assert scrcpy.managed_server() is None
+        assert main(["setup", "--device", "--yes"]) == 0
+        monkeypatch.setattr(httpx, "stream", lambda *a, **k: pytest.fail("unnecessary download"))
+        assert main(["setup", "--device", "--yes"]) == 0
+        assert scrcpy.managed_server() == path
+        assert installed("rein") == info
+    assert main(["uninstall", "--device", "--yes"]) == 0
+    assert not path.exists()
+
+
+def test_unverified_download_cannot_replace_install(tmp_path, monkeypatch):
+    path = archive(tmp_path)
+    install.change("rein", archive=path)
+    old = installed("rein")
+    original = scrcpy.managed_server()
+
+    @contextmanager
+    def bad_response(*args, **kwargs):
+        yield httpx.Response(200, request=httpx.Request("GET", scrcpy.URL), content=b"unverified")
+
+    monkeypatch.setattr(httpx, "stream", bad_response)
+    with pytest.raises(ValueError, match="SHA-256"):
+        install.change("rein", archive=path, update=True)
+    assert installed("rein") == old
+    assert scrcpy.managed_server() == original
+    original.unlink()
+    assert main(["setup", "--device", "--yes"]) == 1
+    assert not original.exists()
+    assert installed("rein") == old
+
+
+def test_studio_prefers_explicit_server_and_skips_demo(tmp_path, monkeypatch):
+    import uvicorn
+
+    from autocruise import studio
+    from autocruise.cli.commands import studio as command
+
+    install.change("rein", archive=archive(tmp_path))
+    seen = []
+    monkeypatch.setattr(studio, "create_app", lambda settings: seen.append(settings.scrcpy_server))
+    monkeypatch.setattr(command, "register_project", lambda *a, **kw: None)
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: None)
+    assert main(["studio"]) == 0
+    override = tmp_path / "custom"
+    assert main(["studio", "--scrcpy-server", str(override)]) == 0
+    assert main(["demo", "--dir", str(tmp_path / "library")]) == 0
+    assert seen == [scrcpy.managed_server(), override, None]

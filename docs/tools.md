@@ -27,6 +27,14 @@ Choose the archive matching your host OS and architecture. Keep
 authenticate an untrusted build. Setup runs the binary to check its build
 and revision. Use development builds only on test devices.
 
+Device setup also downloads the official [scrcpy-server v4.0](https://github.com/Genymobile/scrcpy/releases/tag/v4.0)
+for Android live video. It verifies the SHA-256 digest before installing
+the file alongside rein. If you already have managed rein, run
+`autocruise setup --device` again to add or repair the server without
+reinstalling rein. A verified copy is reused offline. Restart Studio after
+setup and choose **Start live**. No extra flags are needed.
+Removing managed rein also removes that copy of scrcpy-server.
+
 Follow [rein's platform instructions](https://github.com/naru-jpn/rein/blob/main/docs/setup.md)
 using `autocruise rein` in place of `rein`. Android needs Platform-Tools
 on PATH, a running ADB server and an authorized USB connection or emulator. iOS needs Xcode.

@@ -118,11 +118,14 @@ session alive over relying on a fixed delay.
 ## Android USB capture
 
 Connect an authorized physical device with USB debugging enabled. Put
-`adb` on PATH or set `ANDROID_HOME`. Obtain the standalone
-[scrcpy-server-v4.0](https://github.com/Genymobile/scrcpy/releases/tag/v4.0)
-separately. Pass its path to the provider. The server is neither bundled
-nor downloaded automatically. The parser and SHA-256 digest are pinned
-together in [the protocol module](../src/autocruise/devices/capture/_scrcpy.py).
+`adb` on PATH or set `ANDROID_HOME`. [Device setup](tools.md#device-automation)
+downloads [scrcpy-server-v4.0](https://github.com/Genymobile/scrcpy/releases/tag/v4.0)
+from the official release and verifies the SHA-256 digest pinned in
+[the protocol module](../src/autocruise/devices/capture/_scrcpy.py).
+Studio finds the managed copy at startup. Capture verifies the bytes again
+before transferring them over USB. No download occurs during capture.
+
+When using the Python API directly, pass the server path to the provider.
 
 ```python
 from pathlib import Path

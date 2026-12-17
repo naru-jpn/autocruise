@@ -52,6 +52,7 @@ def screen(*labels):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AUTOCRUISE_TOOLS_HOME", str(tmp_path / "tools"))
     monkeypatch.delenv("AUTOCRUISE_PROFILE", raising=False)
     monkeypatch.delenv("WEIGH_URL", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-leak")
