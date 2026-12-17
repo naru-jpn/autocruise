@@ -10,16 +10,28 @@ Run the same scenario from Studio, a terminal, or CI.
 
 ## Installation
 
-Install [uv](https://docs.astral.sh/uv/) and use Python 3.12 or later.
-To install the CLI and Studio from source, run
+Use [uv](https://docs.astral.sh/uv/) and Git to install the CLI and Studio
+directly from GitHub. You can run `autocruise` from any directory.
 
 ```sh
-git clone https://github.com/naru-jpn/autocruise.git
-cd autocruise
-uv sync --locked --extra studio
+uv tool install --python 3.12 'autocruise[studio] @ git+https://github.com/naru-jpn/autocruise.git'
+autocruise --version
 ```
 
-For a CLI-only installation, omit `--extra studio`. The demo below uses Studio.
+For the CLI alone, omit `[studio]`. The demo below requires Studio.
+To work on autocruise itself, see the [contributing guide](CONTRIBUTING.md).
+
+### Uninstall
+
+Stop Studio with Ctrl+C, then run
+
+```sh
+uv tool uninstall autocruise
+```
+
+This removes the command and its isolated environment. Your projects,
+scenarios and run history stay on disk, including the Library demo in
+`~/.autocruise/library`.
 
 ## Quick start
 
@@ -27,7 +39,7 @@ Try Library, a simulated bookshelf that runs locally without a phone,
 a model, or an API key.
 
 ```sh
-uv run --no-sync autocruise demo
+autocruise demo
 ```
 
 Open [Studio](http://127.0.0.1:7300/), select **01-save.yaml**, and click
@@ -50,11 +62,10 @@ The first two steps open *Passage* and tap Save. The last step checks that
 the app confirmed the save. If the confirmation never appears, the scenario
 fails even when both taps succeeded.
 
-To run the same scenario from a second terminal, start in the autocruise
-checkout and use the default Library project directory.
+To run the same scenario from a second terminal, switch to the default
+Library project directory and run the YAML file.
 
 ```sh
-source .venv/bin/activate
 cd ~/.autocruise/library
 autocruise run scenarios/01-save.yaml --json
 ```

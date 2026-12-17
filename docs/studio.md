@@ -10,16 +10,15 @@ To try Studio without a phone, run `autocruise demo` and follow the
 
 ## Open a project
 
-Install the `studio` extra. From a checkout, run `uv sync --extra studio`.
-Then start Studio in the directory containing your project's `autocruise.toml`.
+[Install autocruise with Studio](../README.md#installation), then start Studio
+in the directory containing your project's `autocruise.toml`.
 
 ```sh
 cd /path/to/my-project
-uv run --project /path/to/autocruise --extra studio autocruise studio
+autocruise studio
 ```
 
-With an installed wheel and the `studio` extra, run `autocruise studio`
-directly. Open [Workbench](http://127.0.0.1:7300/). If the port is busy,
+Open [Workbench](http://127.0.0.1:7300/). If the port is busy,
 pass `--port 17300` and use that port in your browser. Studio accepts local
 connections only. Run it on a trusted machine.
 

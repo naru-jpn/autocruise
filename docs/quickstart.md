@@ -5,15 +5,13 @@ own app. Library runs locally without a phone, rein, a model or an API key.
 
 ## Start Library
 
-From the autocruise checkout with Python 3.12 or later and uv installed, run
+[Install autocruise with Studio](../README.md#installation), then run
 
 ```sh
-uv sync --locked --extra studio
-uv run --no-sync autocruise demo
+autocruise demo
 ```
 
-If you already installed the wheel with the `studio` extra, run
-`autocruise demo` directly. Open [Studio](http://127.0.0.1:7300/).
+Open [Studio](http://127.0.0.1:7300/).
 Use `--port 7301` if another Studio instance is running.
 
 Choose **01-save.yaml** and click **Run**. The test opens *Passage*,
@@ -61,17 +59,15 @@ Tap **Search titles** and use Library's on-screen keys.
 
 ## Replay from the terminal
 
-The demo prints its project directory when it starts. From the source checkout,
-use a second terminal to run the saved YAML with the same installation.
+In a second terminal, switch to the project directory printed by the demo.
+With the default location, run
 
 ```sh
-export AUTOCRUISE_ROOT="$PWD"
 cd ~/.autocruise/library
-uv run --project "$AUTOCRUISE_ROOT" --no-sync autocruise run scenarios/01-save.yaml
+autocruise run scenarios/01-save.yaml
 ```
 
-With the installed command, use `autocruise run scenarios/01-save.yaml`
-inside the demo directory. Refresh **Runs** in Studio to see the result.
+Refresh **Runs** in Studio to see the result.
 Opening the demo again keeps your edits. For a fresh copy, point
 `autocruise demo --dir` at a new directory.
 
@@ -81,14 +77,13 @@ Library simulates the app screen and interactions. Its tests check the
 sample app only. Create a separate project to test your device.
 
 Follow the [device setup instructions](README.md#device-setup) to start
-`rein serve` with an unlocked test device. From the autocruise checkout,
-replace the example application ID with your bundle or package ID.
+`rein serve` with an unlocked test device. Choose a parent directory
+for the new project and replace the example ID with your bundle or package ID.
 
 ```sh
-export AUTOCRUISE_ROOT="$PWD"
-uv run --no-sync autocruise init ../tasks-e2e --app com.example.tasks
-cd ../tasks-e2e
-uv run --project "$AUTOCRUISE_ROOT" --no-sync autocruise studio --port 7301
+autocruise init tasks-e2e --app com.example.tasks
+cd tasks-e2e
+autocruise studio --port 7301
 ```
 
 Open [your workspace](http://127.0.0.1:7301/). Choose **New scenario** and

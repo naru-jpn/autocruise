@@ -7,9 +7,12 @@ private app data with synthetic examples before sharing.
 
 ## Set up a checkout
 
-Use Python 3.12+ and [uv](https://docs.astral.sh/uv/). From the repository root, run
+Use Python 3.12+ and [uv](https://docs.astral.sh/uv/). Clone the repository
+and install the development dependencies.
 
 ```sh
+git clone https://github.com/naru-jpn/autocruise.git
+cd autocruise
 uv sync --locked --extra dev
 uv run --no-sync ruff check src tests
 uv run --no-sync pytest -q

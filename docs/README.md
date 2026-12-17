@@ -6,8 +6,11 @@ The simulated app runs locally without a phone or an AI provider.
 
 ## Installation
 
-Use Python 3.12 or later and [uv](https://docs.astral.sh/uv/).
-In a source checkout, choose one installation for the features you need.
+[Install the CLI and Studio](../README.md#installation) to follow these guides.
+You can [uninstall autocruise](../README.md#uninstall) without removing your projects.
+
+For a [source checkout](../CONTRIBUTING.md#set-up-a-checkout), choose the
+dependencies you need from the repository root.
 
 | Command | Includes |
 | --- | --- |
@@ -16,10 +19,8 @@ In a source checkout, choose one installation for the features you need.
 | `uv sync --locked --extra openai` | CLI and the OpenAI SDK |
 | `uv sync --locked --extra all` | CLI, Studio and the OpenAI SDK |
 
-The guides use the installed `autocruise` command. On macOS or Linux,
-run `source .venv/bin/activate` in the checkout before changing to your
-project directory. Alternatively, see the [quickstart](quickstart.md)
-for commands that use uv without activating the environment.
+If you use a checkout on macOS or Linux, run `source .venv/bin/activate`
+in each terminal before changing to your project directory.
 
 ## Device setup
 
