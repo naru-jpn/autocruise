@@ -91,6 +91,7 @@ class ErrorDetail(BaseModel):
         "control_expired",
         "input_unknown",
         "stale_frame",
+        "ios_setup_required",
         "device_unavailable",
     ]
     message: str

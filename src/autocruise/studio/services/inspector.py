@@ -121,12 +121,15 @@ class Inspector:
             setup = "no matching iOS agent; run rein setup ios"
             if exc.message in (setup, setup + " --team <TEAM_ID>"):
                 command = "rein setup ios"
-                if is_managed("rein", self.settings.rein_url):
+                managed = is_managed("rein", self.settings.rein_url)
+                if managed:
                     command = "autocruise " + command
                 if exc.message != setup:
                     command += " --team ABCDE12345 (replace ABCDE12345 with your Apple team ID)"
                 raise Problem(
-                    502, "device_unavailable", f"iOS agent not ready. Run {command}, then retry."
+                    409 if managed else 502,
+                    "ios_setup_required" if managed else "device_unavailable",
+                    f"iOS agent not ready. Run {command}, then retry.",
                 ) from exc
             if exc.code == "startup":
                 raise Problem(502, "device_unavailable", exc.message) from exc

@@ -53,3 +53,18 @@
   filter: drop-shadow(0 0 2px #000);
 }
 .status { padding: var(--space-2) var(--space-3); color: var(--secondary); text-align: center; }
+
+.setup, .setup label { display: grid; gap: var(--space-2); }
+.setup { width: min(100%, 36ch); text-align: left; gap: var(--space-4); line-height: 1.5; }
+.setup strong { font-size: 1.2em; }
+.setup p { max-width: none; }
+.setup input, .setup select {
+  width: 100%; min-width: 0; min-height: var(--control);
+  font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+}
+.setup summary { cursor: pointer; }
+.setup details label { margin-top: var(--space-2); }
+.setup [role="alert"] { color: var(--warning); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

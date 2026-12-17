@@ -22,6 +22,7 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
   const [wantsLive, setLive] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const resumeVideo = useRef(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [connecting, connect] = useState(false);
   const attempt = useRef(0);
   const [visible, setVisible] = useState(false);
@@ -90,6 +91,7 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
     resumeVideo.current = false;
     setUnavailable(false);
     fail("");
+    setNeedsSetup(false);
     setDevice(next);
     setLive(false);
     connect(false);
@@ -108,14 +110,18 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
       }));
       if (id !== attempt.current || document.hidden) {
         release(result.grant);
+        if (id === attempt.current && !execution) fail("Connection paused while Studio was hidden. Retry to connect.");
         return;
       }
       setTicket({grant: result.grant, owner: target});
       setLive(execution);
     } catch (reason) {
       if (id === attempt.current && execution) setUnavailable(true);
-      else if (id === attempt.current) fail(reason instanceof StudioError ? reason.message :
-        "Could not select device. Check the connection and retry.");
+      else if (id === attempt.current) {
+        setNeedsSetup(reason instanceof StudioError && reason.detail.code === "ios_setup_required");
+        fail(reason instanceof StudioError ? reason.message :
+          "Could not select device. Check the connection and retry.");
+      }
     } finally {
       if (id === attempt.current) connect(false);
     }
@@ -315,7 +321,7 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
   }
 
   return {
-    demo, selectionGrant: grant,
+    demo, needsSetup, selectionGrant: grant,
     controlGrant: enabled && !sessionId && !frozen && !execution.active ? grant : undefined,
     canvas, latest, live, streaming, connecting, unavailable, startLive, stopLive: () => setLive(false),
     canStream: !!grant || (!demo && !!session?.latest.serial),

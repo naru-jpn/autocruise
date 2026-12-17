@@ -4,6 +4,7 @@ import { client, StudioError, unwrap, type Schema } from "../api/client";
 import { deviceLabel, type useInspector } from "../api/inspector";
 import { Button, IconButton } from "../components/ui/Controls";
 import type { useControl } from "./useControl";
+import { IOSSetup } from "./IOSSetup";
 import { Picker } from "./Picker";
 import css from "./Inspector.module.css";
 
@@ -80,6 +81,8 @@ export function Inspector({ state, control }: { state: InspectorState; control: 
     </div>
     {!device && !session ? <ChooseDevice select={select} /> :
       suppressed ? <div className={css.center}>Preview disabled for secret input.</div> :
+      state.needsSetup && device?.platform === "ios" && !session ?
+        <IOSSetup key={device.serial} device={device} reconnect={() => select(device)} /> :
       <div className={css.viewer}>
         <div className={css.bar}>
           <strong>{state.live ? "Live" : state.refreshing ? "Refreshing…" : error && !screen ? "Unavailable" : frozen ? "Frozen" : session ? paused ? "Paused" : "Execution" :

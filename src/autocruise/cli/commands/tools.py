@@ -133,6 +133,7 @@ def execute(args):
         print("Android: run adb start-server, then autocruise rein doctor android.")
         if sys.platform == "darwin":
             print("iPhone: pair in Xcode, enable Developer Mode and unlock the device.")
+            print("  Select your device in Studio and choose Set up device, or use the CLI.")
             print("  Replace ABCDE12345 with your 10-character Apple development team ID.")
             print("  autocruise rein setup ios --team ABCDE12345")
             print("Simulator only: autocruise rein setup ios")

@@ -29,7 +29,7 @@ from ..services.inspector import Inspector, LocatorRequest
 from ..services.runs import list_runs, recorded_image, recorded_run
 from ..services.sessions import Sessions
 from ..state import StudioContext, StudioSettings
-from . import previews
+from . import ios_setup, previews
 from .sessions import register
 
 
@@ -132,6 +132,7 @@ def create_api(settings: StudioSettings, coordinator: CaptureCoordinator | None 
 
     app.state.sessions = Sessions(docs, coordinator)
     register(router, app.state.sessions)
+    ios_setup.register(router, inspector)
     previews.register(router, inspector, app.state.sessions)
     app.include_router(router)
     return app

@@ -52,8 +52,7 @@ autocruise rein devices
 
 ### Physical iPhone
 
-**Find devices** can list an iPhone before the signed agent is ready.
-Selecting it starts the agent. Prepare it on the Mac running rein first.
+With managed rein, Studio can prepare the agent on your Mac.
 
 1. Install Xcode, sign in with your Apple Account and choose a development
    team. Find its 10-character Team ID in your Apple Developer account under
@@ -61,8 +60,18 @@ Selecting it starts the agent. Prepare it on the Mac running rein first.
 2. Connect the unlocked iPhone by USB, trust the Mac and enable Developer
    Mode. Pair it in Xcode and wait for preparation to finish. Enable UI
    Automation in Developer settings if available.
-3. Replace `ABCDE12345` below with your Team ID. Setup builds the agent
-   locally and allows Xcode to update provisioning profiles.
+3. In Studio, choose **Find devices** and select the iPhone. If the agent
+   needs setup, select a Team ID suggested by local Apple Development
+   certificates or enter it manually. For an existing custom installation,
+   expand **Bundle ID prefix** and enter the same prefix.
+4. Choose **Set up device**. Xcode builds and signs the agent locally and
+   may update provisioning profiles. Studio then connects to the selected
+   device. Keep it unlocked and respond to any trust or UI Automation prompts.
+   The first launch may take a few minutes. Choose **Start live** once the
+   snapshot appears.
+
+**CLI alternative.** For standalone rein, run setup on the server Mac.
+Replace `ABCDE12345` with your Team ID.
 
 ```sh
 autocruise rein setup ios --team ABCDE12345
@@ -75,16 +84,13 @@ A warning about the simulator alone does not block a physical device.
 If you previously used a custom bundle prefix, pass the same
 `--bundle-prefix` to setup. See [rein’s signing options](https://github.com/naru-jpn/rein/blob/main/docs/setup.md#physical-device).
 
-In Studio, choose **Find devices** and select the iPhone, or click **Retry**
-after setup. Keep it unlocked. The first launch may take a few minutes.
-Respond to any developer trust or UI Automation prompts on the iPhone.
-When the snapshot appears, choose **Start live**. If Studio reports that
-the agent is missing after a rein or Xcode update, repeat the setup command.
+After CLI setup, select the device or choose **Retry connection** in Studio.
 
 ### iOS Simulator
 
 Install Xcode and a compatible simulator runtime, then boot a simulator.
-You can omit the development team for this target.
+Select it in Studio and choose **Set up device** if prompted, or use the
+CLI below. No development team is required.
 
 ```sh
 autocruise rein setup ios

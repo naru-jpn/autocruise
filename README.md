@@ -82,7 +82,7 @@ automation uses [rein](https://github.com/naru-jpn/rein). Until signed
 downloads are available, use a [trusted local archive](docs/tools.md#device-automation)
 or start your existing `rein serve`. Managed tools start on demand.
 
-For a physical iPhone, [sign the iOS agent in Xcode](docs/tools.md#physical-iphone) before selecting it in Studio.
+For a physical iPhone, [set up the iOS agent in Studio](docs/tools.md#physical-iphone) or use the CLI.
 [Prepare your device](docs/README.md#device-setup), then
 [create a project for your app](docs/quickstart.md#connect-your-own-app).
 

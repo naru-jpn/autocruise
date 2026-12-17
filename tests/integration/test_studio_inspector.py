@@ -505,9 +505,70 @@ def test_selection_explains_missing_ios_agent(preview, suffix, managed, monkeypa
     client, rein = preview
     rein.resolve_device.side_effect = ReinError("no matching iOS agent; run rein setup ios" + suffix)
     response = client.post("/api/v1/selections", json={"kind": "device", "target": "sim"})
-    assert response.status_code == 502
+    assert response.status_code == (409 if managed else 502)
+    assert response.json()["error"]["code"] == ("ios_setup_required" if managed else "device_unavailable")
     message = response.json()["error"]["message"]
     assert ("autocruise rein" in message) == managed
     assert "rein setup ios" + suffix.replace("<TEAM_ID>", "ABCDE12345") in message
     assert ("--team" in message) == bool(suffix)
     rein.observe.assert_not_called()
+
+
+def test_ios_setup_requires_managed_rein_and_matching_target(preview, monkeypatch, tmp_path):
+    from autocruise.studio.api import ios_setup
+
+    client, rein = preview
+    monkeypatch.setenv("AUTOCRUISE_TOOLS_HOME", str(tmp_path / "tools"))
+    monkeypatch.setattr(ios_setup, "sys", Mock(platform="darwin"))
+    monkeypatch.setattr(ios_setup, "is_managed", lambda *args: False)
+    teams = Mock(return_value=["ABCDE12345"])
+    monkeypatch.setattr(ios_setup, "development_teams", teams)
+    build = Mock()
+    monkeypatch.setattr(ios_setup, "build", build)
+    monkeypatch.setattr(ios_setup, "installed", lambda tool: {"dir": "managed"})
+    url = "/api/v1/devices/ios/setup"
+    signing = "/api/v1/devices/ios/signing"
+    request = {"serial": "phone", "team": "ABCDE12345", "prefix": "io.rein.agent"}
+    assert client.get(signing).status_code == 403
+    assert client.post(url, json=request).status_code == 403
+    teams.assert_not_called()
+    monkeypatch.setattr(ios_setup, "is_managed", lambda *args: True)
+    assert client.get(signing).json() == {"teams": ["ABCDE12345"]}
+    for invalid in ({"team": "wrong"}, {"prefix": "../agent"}, {"args": ["--force"]}, {"team": None}):
+        assert client.post(url, json=request | invalid).status_code == 422
+    assert client.post(url, json=request).status_code == 409
+    rein.list_devices.return_value = [DeviceInfo(serial="phone", platform="ios", kind="device")]
+    assert client.post(url, json={"serial": "phone"}).status_code == 409
+    with ios_setup.lock("rein", "ios-setup"):
+        assert client.post(url, json=request).status_code == 409
+    build.assert_not_called()
+    assert client.post(url, json=request).status_code == 204
+    build.assert_called_once_with(tmp_path / "tools/managed/bin/rein", ios_setup.IOSSetup(**request))
+    rein.list_devices.return_value = [DeviceInfo(serial="sim", platform="ios", kind="simulator")]
+    assert client.post(url, json={"serial": "sim"}).status_code == 204
+    rein.resolve_device.assert_not_called()
+    (tmp_path / "tools/rein.ios-setup").unlink()
+
+
+def test_ios_build_keeps_xcode_output_private(monkeypatch, tmp_path):
+    from autocruise.studio.api import ios_setup
+    from autocruise.studio.errors import Problem
+
+    process = Mock(returncode=1)
+    process.communicate.return_value = (None, b"Signing failed for private-account")
+    popen = Mock(return_value=nullcontext(process))
+    monkeypatch.setattr(ios_setup.subprocess, "Popen", popen)
+    agent = tmp_path / "rein"
+    with pytest.raises(Problem) as failure:
+        ios_setup.build(agent, ios_setup.IOSSetup(serial="phone", team="ABCDE12345", prefix="io.rein.agent"))
+    assert popen.call_args.args[0] == [
+        agent,
+        "setup",
+        "ios",
+        "--team",
+        "ABCDE12345",
+        "--bundle-prefix",
+        "io.rein.agent",
+    ]
+    assert "private-account" not in str(failure.value)
+    assert "certificate" in str(failure.value)
