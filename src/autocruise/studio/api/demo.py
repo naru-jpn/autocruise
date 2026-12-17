@@ -19,7 +19,7 @@ def library_preview(viewer, inputs, validate, release, grant):
         try:
             with inputs.leases.condition:
                 viewer.frames = Frames(stream=stream, config=1, size=(780, 1520))
-            while True:
+            while not viewer.stopped:
                 validate()
                 obs = await anyio.to_thread.run_sync(viewer.library.observe, viewer.device, 1)
                 image = obs.screenshot_bytes

@@ -145,6 +145,7 @@ class Controls:
             viewer.grant.serial == viewer.device.serial
             and viewer.grant.platform == viewer.device.platform
             and viewer.streaming
+            and not viewer.stopped
             and viewer.frames.stream
             and not grant.execution
             and not grant.revoked.is_set()

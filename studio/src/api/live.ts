@@ -10,11 +10,16 @@ export function useLive(grant: string | undefined, stop: (expired: boolean) => v
   onStop.current = stop;
   useEffect(() => {
     if (!grant || !canvas.current) return;
+    const ticket = { grant, preview_id: crypto.randomUUID() };
     const controller = new AbortController();
     const signal = controller.signal;
     let timer: ReturnType<typeof setTimeout>;
     let video: ReturnType<typeof player> | undefined;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | ReadableStreamDefaultReader<string> | undefined;
     function close() {
+      if (signal.aborted) return;
+      void client.POST("/previews/stop", {body: ticket, keepalive: true}).catch(() => {});
+      void reader?.cancel().catch(() => {});
       clearTimeout(timer);
       controller.abort();
       video?.close();
@@ -31,14 +36,14 @@ export function useLive(grant: string | undefined, stop: (expired: boolean) => v
       // Two iOS discovery attempts may each wait up to twelve seconds.
       timer = setTimeout(fail, 30000);
       const response = await client.POST("/previews", {
-        body: { grant },
+        body: ticket,
         parseAs: "stream",
         signal,
         cache: "no-store",
       });
       if (signal.aborted) return;
       if (response.data && response.response.headers.get("content-type") === "application/x-ndjson") {
-        const reader = response.data.pipeThrough(new TextDecoderStream()).getReader();
+        reader = response.data.pipeThrough(new TextDecoderStream()).getReader();
         const context = canvas.current.getContext("2d")!;
         let snapshot: Schema["Screen"] | undefined;
         let pending = "";
@@ -87,7 +92,7 @@ export function useLive(grant: string | undefined, stop: (expired: boolean) => v
         fail,
         true,
       );
-      const reader = response.data.getReader();
+      reader = response.data.getReader();
       const start = performance.now();
       while (!signal.aborted) {
         const { value, done } = await reader.read();

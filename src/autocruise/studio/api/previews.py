@@ -51,12 +51,22 @@ class Ticket(BaseModel):
     grant: str = Field(min_length=32, max_length=64)
 
 
+class PreviewRequest(Ticket):
+    preview_id: str | None = Field(default=None, min_length=32, max_length=64)
+
+
+class StopPreview(Ticket):
+    preview_id: str = Field(min_length=32, max_length=64)
+
+
 @dataclass
 class Viewer:
     grant: Grant
     device: DeviceInfo
     expires: float
     streaming: bool = False
+    preview_id: str | None = None
+    stopped: bool = False
     restart: anyio.Event | None = None
     library: "Library | None" = None
     frames: controls.Frames = field(default_factory=controls.Frames)
@@ -152,7 +162,7 @@ class Preview(Response):
                         await send(
                             {"type": "http.response.start", "status": 200, "headers": self.raw_headers}
                         )
-                    while True:
+                    while not self.viewer.stopped:
                         try:
                             event = await anyio.to_thread.run_sync(reader.read, HEARTBEAT)
                         except TimeoutError:
@@ -179,6 +189,8 @@ class Preview(Response):
                             break
                         if end:
                             break
+                    else:
+                        await self.write(send, b"", True)
                 except (TimeoutError, OSError):
                     # No further writes to a stalled transport.
                     pass
@@ -313,12 +325,22 @@ def register(router, inspector, sessions):
         context = replace(evidence.context, session=owner, snapshot=request.snapshot)
         return resolve_target(evidence, request.point, context)
 
+    @router.post("/previews/stop", status_code=204)
+    def stop_preview(ticket: StopPreview):
+        # A fetch abort may leave the HTTP stream open. A delayed stop must
+        # never affect a newer preview using the same device selection.
+        with lock:
+            viewer = viewers.get(ticket.grant)
+            if viewer and viewer.preview_id == ticket.preview_id:
+                viewer.stopped = True
+                inputs.release(viewer)
+
     @router.post(
         "/previews",
         response_class=Response,
         responses={200: {"content": {MEDIA: {"schema": {"type": "string", "format": "binary"}}}}},
     )
-    async def preview(ticket: Ticket, request: Request):
+    async def preview(ticket: PreviewRequest, request: Request):
         # A browser abort returns before the previous reader has closed its USB
         # transport. Allow one successor per selection, without blocking the
         # event loop or keeping the admission lock during cleanup.
@@ -338,6 +360,8 @@ def register(router, inspector, sessions):
                 if lookup(ticket.grant) is not viewer or viewer.streaming:
                     raise expired()
                 viewer.streaming = True
+                viewer.preview_id = ticket.preview_id
+                viewer.stopped = False
         finally:
             with lock:
                 viewer.restart = None
@@ -345,6 +369,7 @@ def register(router, inspector, sessions):
         def release():
             with lock:
                 viewer.streaming = False
+                viewer.preview_id = None
                 if viewer.restart is not None:
                     viewer.restart.set()
 

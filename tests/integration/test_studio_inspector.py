@@ -457,3 +457,42 @@ def test_restart_while_previous_preview_closes(preview, monkeypatch, outcome):
     assert len(generations) == (2 if outcome == "restart" else 1)
     assert not viewers[0].streaming and viewers[0].restart is None
     rein.send_gesture.assert_not_called()
+
+
+def test_stop_without_http_disconnect_only_ends_matching_preview(preview, monkeypatch):
+    from contextlib import contextmanager
+    from queue import Queue
+    from uuid import uuid4
+
+    client, rein = preview
+    ticket = select(client)
+    url = "/api/v1/previews"
+    reads = Queue()
+    resume = Queue()
+
+    @contextmanager
+    def view(*args):
+        def read(timeout):
+            reads.put(True)
+            resume.get(timeout=3)
+            raise TimeoutError
+
+        reader = Mock(generation=uuid4())
+        reader.read.side_effect = read
+        yield reader
+
+    monkeypatch.setattr(client.app.state.capture, "view", view)
+    previous = uuid4().hex
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        for _ in range(2):
+            current = uuid4().hex
+            stream = pool.submit(client.post, url, json={**ticket, "preview_id": current})
+            reads.get(timeout=2)
+            client.post(url + "/stop", json={**ticket, "preview_id": previous}).raise_for_status()
+            resume.put(True)
+            reads.get(timeout=2)  # The delayed stop did not terminate this reader.
+            client.post(url + "/stop", json={**ticket, "preview_id": current}).raise_for_status()
+            resume.put(True)
+            stream.result(timeout=2).raise_for_status()
+            previous = current
+    rein.send_gesture.assert_not_called()
