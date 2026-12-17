@@ -80,7 +80,7 @@ def _cmd_ui(args: argparse.Namespace) -> int:
         from autocruise.studio import StudioSettings, create_app
     except ImportError:
         print(
-            "Studio UI requires the optional `studio` dependencies. Install with:\n  uv sync --extra studio",
+            "Studio requires the [studio] extra. See https://github.com/naru-jpn/autocruise#installation",
             file=sys.stderr,
         )
         return 1

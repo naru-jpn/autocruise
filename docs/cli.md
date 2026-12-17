@@ -5,6 +5,9 @@ options and `autocruise --version` for the installed version. When working
 from a checkout, use `uv run --project /path/to/autocruise autocruise ...`
 from the directory containing your test project.
 
+For optional device and AI support, see [setup, updates and removal](tools.md).
+Run `autocruise setup` to choose tools or `autocruise uninstall` to remove them.
+
 ## Choose an input
 
 | What you have | Command | What happens |

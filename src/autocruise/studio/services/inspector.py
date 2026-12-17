@@ -116,10 +116,12 @@ class Inspector:
             ) as client:
                 yield client
         except ReinError as exc:
+            if exc.code == "startup":
+                raise Problem(502, "device_unavailable", exc.message) from exc
             if exc.code == "not_found":
                 raise Problem(404, "not_found", "Device disconnected. Find devices again.") from exc
             raise Problem(
-                502, "device_unavailable", "Check rein serve and unlock the device, then retry."
+                502, "device_unavailable", "Unlock the device and run autocruise doctor. Check your rein server or run autocruise setup --device."
             ) from exc
 
     def devices(self) -> list[DeviceInfo]:

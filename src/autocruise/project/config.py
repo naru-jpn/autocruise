@@ -67,7 +67,12 @@ def load_config(
     """Load `autocruise.toml` with `[project]`, `[storage]`, and `[profiles.<name>]` support."""
     cfg_path = path if path is not None else Path.cwd() / "autocruise.toml"
     source = cfg_path.read_text(encoding="utf-8") if cfg_path.is_file() else ""
-    return parse_config(source, cfg_path, profile=profile)
+    config = parse_config(source, cfg_path, profile=profile)
+    if not config.demo and "weigh_model" not in config.model_fields_set:
+        from autocruise.tools import default_model
+
+        config.weigh_model = default_model()
+    return config
 
 
 def parse_config(source: str, cfg_path: Path, *, profile: str | None = None) -> AutocruiseConfig:

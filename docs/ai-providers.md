@@ -5,8 +5,9 @@ provider for each task in `autocruise.toml`. Scenario files stay portable.
 
 ## Start locally
 
-Start a [weigh](https://github.com/naru-jpn/weigh) server in its own checkout
-with `uv run weigh serve --model weigh-2b-base`. In your test project, try:
+On Apple Silicon, run [`autocruise setup --ai`](tools.md#local-ai) once.
+Alternatively, start your own [weigh](https://github.com/naru-jpn/weigh)
+server with `weigh serve --model weigh-2b-base`. In your test project, try:
 
 ```sh
 autocruise doctor
@@ -15,7 +16,8 @@ autocruise run scenarios/search.yaml --recovery local
 ```
 
 The built-in weigh connection uses `http://127.0.0.1:8000` and
-`weigh-2b-base`. To use a named connection, add these tables to the manifest.
+`weigh-2b-base` unless you selected another preset during setup.
+To use a named connection, add these tables to the manifest.
 Match the model to the one served by weigh. The other built-in model is
 `weigh-4b-base`.
 
@@ -172,6 +174,6 @@ perform actions or run inference. A configured remote provider still needs
 a live test to validate credentials and model access.
 
 `autocruise doctor --test-ai` sends a synthetic text example to each
-configured provider. With no named providers it checks default weigh.
+configured provider. With no named providers it checks default weigh. This explicit test can start managed weigh.
 The probe can incur charges and does not establish image support. Neither
 command sends a device screenshot. Add `--json` for machine-readable checks.

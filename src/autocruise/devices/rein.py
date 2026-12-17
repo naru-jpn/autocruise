@@ -82,8 +82,16 @@ class ReinClient:
         quiet_ms: int | None = 500,
         ignore: list[str] | None = None,
         audio: AudioSource | None = None,
+        autostart: bool = True,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
+        if autostart and transport is None:
+            from autocruise.tools.runtime import ServiceError, ensure
+
+            try:
+                ensure("rein", base_url, token)
+            except ServiceError as exc:
+                raise ReinError(str(exc), code="startup") from exc
         headers: dict[str, str] = {}
         if token:
             headers["Authorization"] = f"Bearer {token}"

@@ -23,7 +23,8 @@ To work on autocruise itself, see the [contributing guide](CONTRIBUTING.md).
 
 ### Uninstall
 
-Stop Studio with Ctrl+C, then run
+Stop Studio with Ctrl+C. If you installed optional tools with `autocruise setup`,
+run `autocruise uninstall` first to remove them. Then remove the CLI and Studio.
 
 ```sh
 uv tool uninstall autocruise
@@ -31,7 +32,7 @@ uv tool uninstall autocruise
 
 This removes the command and its isolated environment. Your projects,
 scenarios and run history stay on disk, including the Library demo in
-`~/.autocruise/library`.
+`~/.autocruise/library`. Shared model caches and independent installations stay intact.
 
 ## Quick start
 
@@ -76,8 +77,12 @@ passed.
 
 ## Device setup
 
-[Install rein](https://github.com/naru-jpn/rein) to read the screen and
-send input to a connected iPhone or Android device. Then
+Run `autocruise setup` to choose device automation or local AI. Device
+automation uses [rein](https://github.com/naru-jpn/rein). Until signed
+downloads are available, use a [trusted local archive](docs/tools.md#device-automation)
+or start your existing `rein serve`. Managed tools start on demand.
+
+[Prepare your device](docs/README.md#device-setup), then
 [create a project for your app](docs/quickstart.md#connect-your-own-app).
 
 - **Record actions.** [Use Studio](docs/studio.md#record-a-scenario) to
@@ -85,8 +90,8 @@ send input to a connected iPhone or Android device. Then
 - **Explore with AI.** [Give autocruise a goal](docs/exploration.md),
   compile the recorded actions into a draft, and review the result.
 
-AI is optional. Use [weigh](https://github.com/naru-jpn/weigh) for local
-inference on Apple Silicon or [configure a remote provider](docs/ai-providers.md).
+AI is optional. Run `autocruise setup --ai` to install [weigh](https://github.com/naru-jpn/weigh)
+on Apple Silicon or [configure a remote provider](docs/ai-providers.md).
 Keep reviewed scenarios in Git so teammates and agents can replay them
 without repeating exploration.
 

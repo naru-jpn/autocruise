@@ -96,6 +96,10 @@ class WeighClient:
         api_key: str | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
+        if transport is None:
+            from autocruise.tools.runtime import ensure
+
+            ensure("weigh", base_url, api_key, model)
         headers: dict[str, str] = {}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"

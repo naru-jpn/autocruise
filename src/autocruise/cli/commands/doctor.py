@@ -18,6 +18,8 @@ from autocruise.core.models import Element, Observation
 from autocruise.devices.rein import ReinClient, ReinError
 from autocruise.execution.failures import StopExecution
 from autocruise.project.config import load_config
+from autocruise.tools import URLS, busy, executable, installed
+from autocruise.tools.runtime import ServiceError, ensure, lifecycle
 
 
 def register(sub, cfg):
@@ -57,18 +59,53 @@ def execute(args):
         add("Project", True, f"{project.project_name}, {count} scenarios")
     except (ValueError, OSError):
         add("Project", False, "Invalid scenario. Run autocruise lint for details.")
+    standby = {}
     if project.demo:
         add("Device", find_spec("PIL") is not None, "Library demo (local)")
     else:
+        for tool, url in (("rein", project.rein_url), ("weigh", project.weigh_url)):
+            if url.rstrip("/") != URLS[tool] or os.getenv("AUTOCRUISE_AUTOSTART") == "0":
+                add(tool, True, "External endpoint configured")
+                continue
+            try:
+                info = installed(tool)
+                if info:
+                    state = "running" if busy(tool, "running") else "on demand"
+                    ok = executable(tool, info).is_file()
+                    if ok and state == "on demand":
+                        standby[tool] = info
+                    detail = info.get("model") or info.get("version")
+                    add(
+                        tool,
+                        ok,
+                        f"Managed · {info['revision'][:8]} · {detail} · {state}"
+                        if ok
+                        else "Missing executable. Repeat setup.",
+                    )
+            except (ValueError, OSError, KeyError) as exc:
+                add(tool, False, str(exc))
         try:
             with ReinClient(
                 base_url=project.rein_url, token=os.getenv("REIN_SERVE_TOKEN"), timeout=2
             ) as client:
                 devices = client.list_devices()
                 ok = any(not project.serial or item.serial == project.serial for item in devices)
-                add("Device", ok, f"{len(devices)} devices found" if ok else "No matching device")
-        except (ReinError, httpx.HTTPError, OSError, ValueError):
-            add("Device", False, "Cannot list devices. Check rein serve and REIN_SERVE_TOKEN.")
+                managed = (
+                    project.rein_url.rstrip("/") == URLS["rein"]
+                    and installed("rein")
+                    and busy("rein", "running")
+                )
+                source = "Managed" if managed else "External"
+                add("Device", ok, f"{source} · {len(devices)} devices found" if ok else "No matching device")
+        except (ReinError, httpx.HTTPError, OSError, ValueError) as exc:
+            if "rein" in standby and isinstance(exc.__cause__, httpx.ConnectError):
+                add("Device", True, "Standby · use Find devices in Studio to check connected devices")
+            else:
+                add(
+                    "Device",
+                    False,
+                    "Cannot list devices. Run autocruise setup --device or check rein serve and REIN_SERVE_TOKEN.",
+                )
     add(
         "Privacy",
         True,
@@ -86,18 +123,25 @@ def execute(args):
         add("AI", True, "No named providers configured")
 
     with ExitStack() as stack:
+        if args.test_ai and not project.demo:
+            stack.enter_context(lifecycle())
         registry = Registry(ai, stack, WeighClient, create_system2)
         for name, provider in providers.items():
             roles = [r for r in ROLES if name in ai.names(r)]
             label = f"{name} ({provider.type}, {provider.model})"
             try:
                 ai.privacy.authorize(provider.url, vision="verification" in roles)
-                credentials(provider)
+                key = credentials(provider)
                 if provider.type in ("openai", "gemini") and find_spec("openai") is None:
                     raise ValueError("Install autocruise[openai].")
                 message = "Configured"
                 if provider.type == "weigh" and not is_remote(provider.url):
-                    with httpx.Client(base_url=provider.url, trust_env=False, timeout=2) as http:
+                    if args.test_ai and not project.demo:
+                        ensure("weigh", provider.url, key, provider.model)
+                    headers = {"Authorization": f"Bearer {key}"} if key else {}
+                    with httpx.Client(
+                        base_url=provider.url, headers=headers, trust_env=False, timeout=2
+                    ) as http:
                         models = http.get("/v1/models").raise_for_status().json()["data"]
                         if not any(m.get("id") == provider.model for m in models):
                             raise ValueError("Model unavailable on weigh server.")
@@ -106,11 +150,23 @@ def execute(args):
                     probe(registry, name, provider)
                     message = "Synthetic inference completed"
                 add(label, True, message)
+            except httpx.ConnectError:
+                if (
+                    not project.demo
+                    and not args.test_ai
+                    and provider.type == "weigh"
+                    and "weigh" in standby
+                    and provider.url.rstrip("/") == URLS["weigh"]
+                    and standby["weigh"]["model"] == provider.model
+                ):
+                    add(label, True, "Standby · model will load on demand")
+                else:
+                    add(label, False, "Provider unavailable or invalid response")
             except StopExecution as exc:
                 add(label, False, exc.code)
             except (httpx.HTTPError, OSError, KeyError, TypeError, AttributeError):
                 add(label, False, "Provider unavailable or invalid response")
-            except (ImportError, ValueError) as exc:
+            except (ImportError, ValueError, ServiceError) as exc:
                 add(label, False, str(exc))
         result = {
             "ok": all(check["ok"] for check in checks),

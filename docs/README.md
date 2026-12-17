@@ -24,12 +24,12 @@ in each terminal before changing to your project directory.
 
 ## Device setup
 
-1. [Install rein](https://github.com/naru-jpn/rein#installation) and follow
-   its setup instructions for your platform. Unlock the test device.
-2. Check `rein devices` and start `rein serve` in a separate terminal.
-   Leave the server running while autocruise is using the device.
+1. [Set up device automation](tools.md#device-automation) or run your own
+   [rein](https://github.com/naru-jpn/rein#installation) server.
+2. Unlock your device. Use `autocruise rein devices` for a managed install
+   or `rein devices` for a standalone install.
 3. [Create a project for your app](quickstart.md#connect-your-own-app).
-   Run `autocruise doctor` from that project to check the connection.
+   Run `autocruise doctor` to check configuration and **Find devices** in Studio to connect.
 4. For AI exploration, [configure a provider](ai-providers.md) separately.
    Local inference uses [weigh](https://github.com/naru-jpn/weigh) on Apple Silicon.
 

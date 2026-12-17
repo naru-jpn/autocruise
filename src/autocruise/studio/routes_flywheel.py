@@ -54,7 +54,7 @@ def build_flywheel_router(ctx: StudioContext) -> APIRouter:
         rein_ok = False
         devices: list[dict[str, Any]] = []
         try:
-            with ReinClient(base_url=settings.rein_url, token=settings.rein_token, timeout=2.0) as rc:
+            with ReinClient(base_url=settings.rein_url, token=settings.rein_token, timeout=2.0, autostart=False) as rc:
                 devices = [d.model_dump() for d in rc.list_devices()]
                 rein_ok = True
         except (ReinError, httpx.HTTPError, OSError, TypeError, ValueError, KeyError):

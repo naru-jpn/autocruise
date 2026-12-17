@@ -10,7 +10,7 @@ from importlib.metadata import version
 import httpx
 from pydantic import ValidationError
 
-from autocruise.cli.commands import doctor, explore, export, project, replay, scenarios, studio
+from autocruise.cli.commands import doctor, explore, export, project, replay, scenarios, studio, tools
 from autocruise.core.models import Category, Failure
 from autocruise.devices.rein import ReinError
 from autocruise.execution.failures import device_error, provider_error
@@ -20,6 +20,9 @@ HELP = """Mobile automation and testing, with AI when needed.
 
 Getting started:
   demo        Try Library locally without a device
+  setup       Install optional device or local AI tools
+  uninstall   Remove managed tools, preserving projects
+  rein        Run the managed rein CLI
   doctor      Check the project, devices and AI providers
   init        Create a new project
   studio      Open autocruise Studio
@@ -61,7 +64,7 @@ def _build_parser(cfg: AutocruiseConfig | None = None) -> argparse.ArgumentParse
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {version('autocruise')}")
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>", help=argparse.SUPPRESS)
     defaults = cfg or AutocruiseConfig()
-    for module in (doctor, project, studio, replay, explore, scenarios, export):
+    for module in (doctor, project, studio, replay, explore, scenarios, export, tools):
         module.register(sub, cfg if module is replay else defaults)
     return parser
 
@@ -89,6 +92,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
+        if args.command in ("run", "replay", "explore", "studio"):
+            from autocruise.tools.runtime import lifecycle
+
+            with lifecycle():
+                return args.handler(args)
         return args.handler(args)
     except ValidationError as exc:
         message = str(exc.errors(include_input=False, include_url=False)[0]["msg"])

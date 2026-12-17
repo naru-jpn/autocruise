@@ -76,8 +76,8 @@ Opening the demo again keeps your edits. For a fresh copy, point
 Library simulates the app screen and interactions. Its tests check the
 sample app only. Create a separate project to test your device.
 
-Follow the [device setup instructions](README.md#device-setup) to start
-`rein serve` with an unlocked test device. Choose a parent directory
+Follow the [device setup instructions](README.md#device-setup) and unlock
+your test device. Choose a parent directory
 for the new project and replace the example ID with your bundle or package ID.
 
 ```sh

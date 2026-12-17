@@ -219,7 +219,7 @@ clips. Use an isolated test device because playback can include other apps.
 
 ## Inspect a device
 
-Start `rein serve`, unlock your device and open **Inspector** in Workspace.
+After [device setup](tools.md#device-automation), unlock your device and open **Inspector** in Workspace.
 Select **Find devices**, then choose the device. The panel shows the latest
 screen, its age, the image dimensions and the number of detected elements.
 **Inspect** is read-only and selected by default. Selecting a device also targets the next Run,
@@ -394,7 +394,7 @@ default** to remove the position and keep the locator.
 
 ## Run and debug
 
-Start `rein serve` with a test device before running a scenario. Studio uses
+Managed rein starts on demand. If you run your own server, start it before connecting. Studio uses
 the [project AI settings](ai-providers.md). Install the `all` extra if your
 provider requires the OpenAI SDK.
 

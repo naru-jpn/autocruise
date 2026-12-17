@@ -30,7 +30,7 @@ function ChooseDevice({ select }: Pick<InspectorState, "select">) {
     <strong>{devices?.length ? "Select a device" : devices ? "No devices found" : "Inspect a device"}</strong>
     {error ? <p role="alert">{error}</p> : devices?.length ?
       devices.map(d => <Button key={d.serial} onClick={() => select(d)}>{deviceLabel(d)}</Button>) :
-      <p>Connect an unlocked device, start <code>rein serve</code> in another terminal, then find devices.</p>}
+      <p>Connect an unlocked device and choose Find devices. For first-time setup, run <code>autocruise setup --device</code>.</p>}
     <Button disabled={busy} variant={devices?.length ? "quiet" : "standard"} onClick={find}>
       {busy ? "Finding devices…" : devices ? "Search again" : "Find devices"}
     </Button>
