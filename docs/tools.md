@@ -17,7 +17,7 @@ This example targets an Apple Silicon Mac.
 ```sh
 git clone https://github.com/naru-jpn/rein.git
 cd rein
-git checkout --detach d1203196afdae7f324139a5aeff3b513856c64a0
+git checkout --detach c47db83e6615f8c989cca9e198f865c228f89f0e
 make release
 autocruise setup --device --rein-archive dist/rein_dev_darwin_arm64.tar.gz
 ```
@@ -113,6 +113,11 @@ of free space.
 autocruise setup --ai --model weigh-2b-base
 autocruise doctor --test-ai
 ```
+
+Look for `Synthetic inference completed` on the weigh check to confirm that
+local inference works. `--test-ai` adds inference to the full diagnostic.
+If you have only set up weigh and no rein server is available, the **Device**
+check fails and `doctor` exits with code 1 even when inference succeeds.
 
 Choose `weigh-4b-base` instead to use the larger preset. Explicit project
 and provider model settings take precedence and must match the running
