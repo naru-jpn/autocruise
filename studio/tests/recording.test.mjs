@@ -1,4 +1,4 @@
-import { same, closeForReview } from "../src/recording/pixels.ts";
+import { same, closeForReview, iosReviewMatch } from "../src/recording/pixels.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { undo, redo } from "@codemirror/commands";
@@ -44,6 +44,23 @@ test("out of order reviews preserve gaps and existing steps with one undo per ch
   assert.equal(outline(doc).rows.length, 3);
 });
 
+test("Properties follows recorded and reviewed steps across undo and redo", () => {
+  const doc = new DocumentSession({ source: original, revision: "disk" });
+  const current = () => {
+    const head = doc.state.selection.main.head;
+    return outline(doc).rows.find((row) => row.from <= head && head <= row.to)?.primary;
+  };
+  insert(doc, 2, { tap: { id: "added" } });
+  assert.equal(current(), "id: added");
+  doc.record([], [{ at: 1, key: "pending" }]);
+  insert(doc, 1, { tap: { id: "reviewed" } }, doc.pending[0]);
+  assert.equal(current(), "id: reviewed");
+  history(doc, undo);
+  assert.equal(current(), "id: added");
+  history(doc, redo);
+  assert.equal(current(), "id: reviewed");
+});
+
 test("pending-only undo and discard never introduce placeholders", () => {
   const doc = new DocumentSession({ source: original, revision: "disk" });
   doc.record([], [{ at: 1, key: "tap" }]);
@@ -78,4 +95,15 @@ test("sparse codec differences allow review only, overlays invalidate the match"
   assert.equal(closeForReview(a, b), false);
   b.fill(100, 0, 800);
   assert.equal(closeForReview(a, b), false);
+});
+
+test("iOS presentation clock differences only qualify for manual review", () => {
+  const a = new Uint8ClampedArray(64 * 112 * 4);
+  const b = a.slice();
+  b.fill(255, 0, 64 * 4);
+  assert.equal(same(a, b), false);
+  assert.equal(closeForReview(a, b), false);
+  assert.equal(iosReviewMatch(a, b), true);
+  b[64 * 8 * 4] = 255;
+  assert.equal(iosReviewMatch(a, b), false);
 });

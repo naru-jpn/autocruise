@@ -8,16 +8,20 @@ import { pointSelection, type Point, type Selection } from "../app/hitTest";
 
 type Screen = Schema["Screen"];
 export type Preview = Screen & { pixels: [number, number] };
-type Device = Schema["DeviceInfo"];
+export type Device = Schema["DeviceChoice"] & { duplicate?: boolean };
 
 export function deviceLabel(device: Device) {
   if(device.platform==="demo")return "Library · Demo";
   const platform = device.platform === "ios" ? "iOS" : device.platform;
-  return (device.model || [platform, device.kind].join(" ").trim()) + " · " + device.serial.slice(-6);
+  const name = device.model || device.name;
+  const suffix = !name || device.duplicate ? " · " + device.serial.slice(-6) : "";
+  return (name || [platform, device.kind].join(" ").trim()) + suffix;
 }
 
 export function useInspector(execution: ReturnType<typeof useExecution>, runs: boolean, demo=false) {
   const [device, setDevice] = useState<Device>();
+  const [lost, setLost] = useState<Device>();
+  const [duplicateName, setDuplicateName] = useState(false);
   const [ticket, setTicket] = useState<{grant: string; owner: string}>();
   const [wantsLive, setLive] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -76,14 +80,24 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
   // Keep the reader attached through Run admission so the coordinator
   // can transfer a non-sensitive video plan to the execution.
   const streaming = visible && foreground && !runs && !suppressed && wantsLive && !frozen && !paused && !!grant;
-  const { canvas, latest, live } = useLive(streaming ? grant : undefined, expired => {
+  const { attach, canvas, latest, live, stopSource } = useLive(streaming ? grant : undefined, (expired, duplicate) => {
     setLive(false);
-    if (expired) select(undefined);
-    else setUnavailable(true);
+    if (expired) disconnect();
+    else {
+      setDuplicateName(!!duplicate);
+      setUnavailable(true);
+    }
   });
-  const shown = current && foreground && !suppressed && !live && (sessionId || grant) ? pin ?? current : undefined;
+  const shown = current && foreground && !suppressed && !streaming && (sessionId || grant) ? pin ?? current : undefined;
+
+  function disconnect() {
+    select(undefined);
+    if (!sessionId && !demo) setLost(device);
+  }
 
   function select(next?: Device) {
+    setLost(undefined);
+    setDuplicateName(false);
     ++attempt.current;
     generation.current++;
     setTicket(undefined);
@@ -98,15 +112,17 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
     display(undefined);
     setPin(undefined);
     setSelection(undefined);
-    if (next) void acquire(next.serial, false);
+    if (next) void acquire(next.serial, false, next);
   }
 
-  async function acquire(target: string, execution: boolean) {
+  async function acquire(target: string, execution: boolean, deviceForLive?: Device) {
     const id = ++attempt.current;
     connect(true);
     try {
       const result = unwrap(await client.POST("/selections", {
-        body: {kind: execution ? "execution" : "device", target}, signal: AbortSignal.timeout(execution ? 10000 : 200000),
+        body: {kind: execution ? "execution" : "device", target,
+          live: !execution && !demo && deviceForLive?.platform === "ios" &&
+            deviceForLive.kind === "device" && typeof VideoDecoder !== "undefined"}, signal: AbortSignal.timeout(execution ? 10000 : 200000),
       }));
       if (id !== attempt.current || document.hidden) {
         release(result.grant);
@@ -114,7 +130,8 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
         return;
       }
       setTicket({grant: result.grant, owner: target});
-      setLive(execution);
+      setLive(execution || demo || (!!deviceForLive && typeof VideoDecoder !== "undefined" &&
+        deviceForLive.kind === "device" && ["ios", "android"].includes(deviceForLive.platform)));
     } catch (reason) {
       if (id === attempt.current && execution) setUnavailable(true);
       else if (id === attempt.current) {
@@ -144,12 +161,17 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
         if (!result.response.ok) throw Error();
         if (!disposed) timer = setTimeout(check, 2000);
       } catch {
-        if (!disposed) select(undefined);
+        if (!disposed) disconnect();
       }
     }
     timer = setTimeout(check, 2000);
     return () => { disposed = true; clearTimeout(timer); release(grant); };
   }, [ticket]);
+
+  // Never expose an earlier snapshot when a video stream ends.
+  useEffect(() => {
+    if (streaming && !sessionId) display(undefined);
+  }, [streaming, sessionId]);
 
   function startLive() {
     setUnavailable(false);
@@ -223,7 +245,7 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
   useEffect(() => {
     // A completed run may leave sensitive content on screen. Never restart
     // independent device reads until the user explicitly selects a device.
-    if (sessionId || !owner) select(undefined);
+    if (sessionId) select(undefined);
     display(undefined);
     setRefreshing(false);
     setPin(undefined);
@@ -300,6 +322,10 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
         }
       } catch (reason) {
         if (stale()) return;
+        if (!sessionId && reason instanceof StudioError && reason.detail.code === "not_found") {
+          disconnect();
+          return;
+        }
         if (!frozen) display(undefined);
         freezeNext.current = false;
         fail(reason instanceof StudioError ? reason.message :
@@ -321,9 +347,9 @@ export function useInspector(execution: ReturnType<typeof useExecution>, runs: b
   }
 
   return {
-    demo, needsSetup, selectionGrant: grant,
-    controlGrant: enabled && !sessionId && !frozen && !execution.active ? grant : undefined,
-    canvas, latest, live, streaming, connecting, unavailable, startLive, stopLive: () => setLive(false),
+    visible, demo, lost, duplicateName, dismissFallback: () => setUnavailable(false), needsSetup, selectionGrant: grant,
+    controlGrant: enabled && live && !sessionId && !frozen && !execution.active ? grant : undefined,
+    attach, canvas, latest, live, streaming, connecting, unavailable, startLive, stopLive: () => { stopSource.current?.(); setLive(false); },
     canStream: !!grant || (!demo && !!session?.latest.serial),
     setVisible, device, select, screen: shown, session, error, frozen, freeze, pick, pickPoint, refreshing,
     selection: selection?.snapshot === shown?.id ? selection : undefined,

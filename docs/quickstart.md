@@ -40,7 +40,7 @@ original text and save. Each run starts with an empty reading list.
    **Create draft**. Recording appends to the current scenario.
 2. If a recorded image is open, choose **Back to Inspector**. Choose
    **Reset** in Inspector if you have already interacted with the
-   bookshelf. Click **Record** and wait for **Controlling device**.
+   bookshelf. Choose **Control**, then **Record** in Inspector.
 3. Tap the cover with the sailboat and choose **Save to reading list**.
    Wait for **Saved to reading list**, then click **Stop**.
 4. Check the two taps. In **Source**, add the following line under them,
@@ -88,6 +88,7 @@ autocruise studio --port 7301
 
 Open [your workspace](http://127.0.0.1:7301/). Choose **New scenario** and
 **Find devices**. Select your device and check the screen before interacting.
-**Inspect** selects elements. **Control** and **Record** send real input.
+**Inspect** is read-only. Choose **Control** to send real input and
+**Record** to add those actions to the scenario.
 See [Studio](studio.md) for live preview requirements and [the CLI guide](cli.md)
 for replay and evidence options. AI features are [optional](ai-providers.md).

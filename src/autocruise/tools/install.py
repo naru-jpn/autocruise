@@ -18,7 +18,7 @@ import httpx
 from . import busy, executable, installed, lock, root, scrcpy
 
 WEIGH_REV = "169938ec10028b7bdb04a26ad68069854f31f38d"
-REIN_REV = "96cff17318c93d19111beb8c1d6d1ea84bd18deb"
+REIN_REV = "d1203196afdae7f324139a5aeff3b513856c64a0"
 # Populate these from verified, signed release artifacts before enabling remote installs.
 REIN_VERSION = "dev"
 REIN_SHA256: dict[str, str] = {}

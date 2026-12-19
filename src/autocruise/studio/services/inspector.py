@@ -17,6 +17,7 @@ from autocruise.tools.runtime import is_managed
 
 from ..errors import Problem
 from ..state import StudioSettings
+from .documents import Documents
 from .leases import DeviceLeases
 
 
@@ -154,8 +155,14 @@ class Inspector:
                 if (device.serial, device.platform) != (request.serial, viewer.grant.platform):
                     raise HTTPException(409)
                 authorize()
+                # XCTest defaults to SpringBoard when the app was opened outside rein.
+                # Never launch or activate an app from a read-only preview.
+                app = Documents(self.settings).config().app if device.platform == "ios" else None
+                scoped = app and client.inspect_foreground(device.serial, app)
                 capture = client.observe_for_review if request.detailed else client.observe
                 observation = capture(device, 1, annotate=False, logical=request.resolution == "logical")
+                if scoped and not client.inspect_foreground(device.serial, app):
+                    raise Problem(409, "device_unavailable", "The foreground app changed. Refresh the screen.")
                 snapshot = Snapshot(device, observation, time())
                 screen = snapshot.screen("device", uuid4().hex)
                 validate()

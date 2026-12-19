@@ -1,24 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { client, type Schema } from "./client";
 import { player, type Displayed } from "./video";
 
-export function useLive(grant: string | undefined, stop: (expired: boolean) => void) {
+export function useLive(grant: string | undefined, stop: (expired: boolean, duplicate?: boolean) => void) {
+  const stopSource = useRef<(() => void) | null>(null);
   const latest = useRef<{ frame: Displayed; time: number; snapshot?: Schema["Screen"] } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [painted, paint] = useState<string>();
+  // Layout changes can replace the canvas without changing the selection.
+  // A frame painted on a detached canvas must never authorize a gesture.
+  const [surface, setSurface] = useState<HTMLCanvasElement | null>(null);
+  const attach = useCallback((node: HTMLCanvasElement | null) => {
+    canvas.current = node;
+    setSurface(node);
+  }, []);
+  const [painted, paint] = useState<{grant: string; surface: HTMLCanvasElement}>();
   const onStop = useRef(stop);
   onStop.current = stop;
   useEffect(() => {
-    if (!grant || !canvas.current) return;
+    if (!grant || !surface || surface !== canvas.current) return;
     const ticket = { grant, preview_id: crypto.randomUUID() };
     const controller = new AbortController();
     const signal = controller.signal;
     let timer: ReturnType<typeof setTimeout>;
     let video: ReturnType<typeof player> | undefined;
     let reader: ReadableStreamDefaultReader<Uint8Array> | ReadableStreamDefaultReader<string> | undefined;
-    function close() {
+    function close(release = false) {
       if (signal.aborted) return;
-      void client.POST("/previews/stop", {body: ticket, keepalive: true}).catch(() => {});
+      void client.POST("/previews/stop", {body: { ...ticket, release }, keepalive: true}).catch(() => {});
       void reader?.cancel().catch(() => {});
       clearTimeout(timer);
       controller.abort();
@@ -26,14 +34,14 @@ export function useLive(grant: string | undefined, stop: (expired: boolean) => v
       latest.current = null;
       paint(undefined);
     }
-    function fail(expired = false) {
+    function fail(expired = false, duplicate = false) {
       if (signal.aborted) return;
       close();
-      onStop.current(expired);
+      onStop.current(expired, duplicate);
     }
     async function read() {
-      if (!grant || !canvas.current) return;
-      // Two iOS discovery attempts may each wait up to twelve seconds.
+      if (!grant || !surface || surface !== canvas.current) return;
+      // Bound the whole startup, including discovery, USB verification and first paint.
       timer = setTimeout(fail, 30000);
       const response = await client.POST("/previews", {
         body: ticket,
@@ -44,7 +52,7 @@ export function useLive(grant: string | undefined, stop: (expired: boolean) => v
       if (signal.aborted) return;
       if (response.data && response.response.headers.get("content-type") === "application/x-ndjson") {
         reader = response.data.pipeThrough(new TextDecoderStream()).getReader();
-        const context = canvas.current.getContext("2d")!;
+        const context = surface.getContext("2d")!;
         let snapshot: Schema["Screen"] | undefined;
         let pending = "";
         while (!signal.aborted) {
@@ -67,7 +75,7 @@ export function useLive(grant: string | undefined, stop: (expired: boolean) => v
               context.drawImage(img, 0, 0);
             }
             latest.current = { frame, time: performance.now(), snapshot };
-            paint(grant);
+            paint(previous => previous?.surface === surface && previous.grant === grant ? previous : {grant, surface});
             clearTimeout(timer);
             timer = setTimeout(fail, 4500);
           }
@@ -78,34 +86,42 @@ export function useLive(grant: string | undefined, stop: (expired: boolean) => v
         !response.data ||
         response.response.headers.get("content-type") !== "application/vnd.autocruise.preview.v1"
       )
-        return fail(response.response.status === 401);
+        return fail(response.response.status === 401, response.error?.error.code === "duplicate_device_name");
       let first = true;
       video = player(
-        canvas.current,
+        surface,
         (frame) => {
           latest.current = { frame, time: performance.now() };
           if (first) {
             first = false;
-            paint(grant);
+            clearTimeout(timer);
+            timer = setTimeout(fail, 4500);
+            paint(previous => previous?.surface === surface && previous.grant === grant ? previous : {grant, surface});
           }
         },
         fail,
         true,
       );
       reader = response.data.getReader();
-      const start = performance.now();
+
       while (!signal.aborted) {
         const { value, done } = await reader.read();
         if (signal.aborted) return;
         if (done) return fail();
-        clearTimeout(timer);
-        timer = setTimeout(fail, 4500);
         video.push(value);
-        if (first && performance.now() - start > 8000) return fail();
+        // Quiet screens may send only heartbeats after the first painted frame.
+        if (!first) {
+          clearTimeout(timer);
+          timer = setTimeout(fail, 4500);
+        }
       }
     }
+    stopSource.current = () => close(true);
     void read().catch(() => fail());
-    return close;
-  }, [grant]);
-  return { canvas, latest, live: !!grant && grant === painted };
+    return () => {
+      stopSource.current = null;
+      close();
+    };
+  }, [grant, surface]);
+  return { attach, canvas, latest, stopSource, live: !!grant && grant === painted?.grant && surface === painted.surface };
 }

@@ -8,9 +8,10 @@ import css from "./App.module.css";
 
 export const Review = createContext<{
   go: (issue: Issue, source?: boolean) => void;
+  properties: () => void;
   show: () => void;
   inspect: () => void;
-}>({ go: () => {}, show: () => {}, inspect: () => {} });
+}>({ properties: () => {}, go: () => {}, show: () => {}, inspect: () => {} });
 export const Fields = createContext<Issue[]>([]);
 export function Inline({ field }: { field: (string | number)[] }) {
   const issue = useContext(Fields).find((d) => JSON.stringify(d.field) === JSON.stringify(field));

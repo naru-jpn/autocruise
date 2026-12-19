@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
-import { Folder, PanelBottom, PanelLeft, PanelRight, Smartphone } from "lucide-react";
+import { ChevronDown, ChevronUp, Folder, PanelBottom, PanelLeft, PanelRight, Smartphone } from "lucide-react";
 import { Appearance } from "../../app/Appearance";
 import { IconButton } from "../ui/Controls";
 import css from "./Workbench.module.css";
@@ -13,10 +13,12 @@ type Slots = {
 };
 
 type Props = Slots & {
+  detailsBar?: ReactNode;
+  reading?: boolean;
   revealEditor?: object;
   revealPanel?: { pane: keyof Slots };
   project: string;
-  device: string;
+  device: ReactNode;
   status: ReactNode;
   runs: boolean;
   onNavigate: (runs: boolean) => void;
@@ -52,16 +54,22 @@ function useMedia(query: string) {
 }
 
 function Stack({ editor, details }: Pick<Slots, "editor" | "details">) {
-  const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: "studio.stack", storage });
+  const { defaultLayout, onLayoutChanged } = useDefaultLayout({
+    id: "studio.stack",
+    storage,
+    onlySaveAfterUserInteractions: true,
+  });
   return (
-    <Group orientation="vertical" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}>
+    <Group orientation="vertical" defaultLayout={details ? defaultLayout : undefined} onLayoutChanged={onLayoutChanged}>
       <Panel id="editor" minSize="180px">
         {editor}
       </Panel>
-      <Separator className={css.horizontal} aria-label="Resize details" />
-      <Panel id="details" defaultSize="216px" minSize="115px" maxSize="55%">
-        {details}
-      </Panel>
+      {details && <Separator className={css.horizontal} aria-label="Resize details" />}
+      {details && (
+        <Panel id="details" defaultSize="216px" minSize="115px" maxSize="55%">
+          {details}
+        </Panel>
+      )}
     </Group>
   );
 }
@@ -103,6 +111,8 @@ function Columns({ navigator, editor, inspector }: Omit<Slots, "details">) {
 }
 
 export function Workbench({
+  detailsBar,
+  reading,
   revealEditor,
   revealPanel,
   project,
@@ -118,7 +128,7 @@ export function Workbench({
   const [open, setOpen] = useState(() => ({
     navigator: storage.getItem("studio.navigator") !== "false",
     inspector: storage.getItem("studio.inspector") !== "false",
-    details: storage.getItem("studio.details") !== "false",
+    details: runs || !detailsBar,
   }));
   const [override, setOverride] = useState(() => storage.getItem("studio.narrowNavigator") === "true");
   const [active, setActive] = useState<keyof Slots>("editor");
@@ -126,7 +136,11 @@ export function Workbench({
   const showNav = narrow ? override : open.navigator;
   useEffect(() => {
     setActive("editor");
+    setOpen((old) => ({ ...old, details: runs || !detailsBar }));
   }, [runs]);
+  useEffect(() => {
+    if (reading && !runs) setOpen((old) => ({ ...old, details: false }));
+  }, [reading, runs]);
   useEffect(() => {
     if (revealEditor) setActive("editor");
   }, [revealEditor]);
@@ -147,7 +161,7 @@ export function Workbench({
       storage.setItem("studio.narrowNavigator", String(!showNav));
       setOverride(!showNav);
     } else {
-      storage.setItem("studio." + key, String(!open[key]));
+      if (key !== "details") storage.setItem("studio." + key, String(!open[key]));
       setOpen({ ...open, [key]: !open[key] });
     }
   }
@@ -165,12 +179,34 @@ export function Workbench({
       </aside>
     ),
     editor: (
-      <section className={css.scroll} aria-label={runs ? "Run" : "Editor"}>
+      <section
+        className={css.scroll}
+        aria-label={runs ? "Run" : "Editor"}
+        onKeyDownCapture={(event) => {
+          if (event.key === "Escape" && !single && open.details &&
+              (event.target as HTMLElement).matches("[data-row]")) {
+            event.preventDefault();
+            toggle("details");
+          }
+        }}
+      >
         {slots.editor}
       </section>
     ),
     details: (
-      <section className={css.scroll} aria-label="Details">
+      <section
+        className={css.details}
+        aria-label="Details"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented &&
+            !(event.target as HTMLElement).closest("input,textarea,select,[role=dialog],[role=menu]")) {
+            toggle("details");
+          }
+        }}
+      >
+        <IconButton className={css.collapse} label="Collapse details" onClick={() => toggle("details")}>
+          <ChevronDown />
+        </IconButton>
         {slots.details}
       </section>
     ),
@@ -206,7 +242,7 @@ export function Workbench({
           {project}
         </span>
         <span className={css.device}>
-          <Smartphone />
+          {typeof device === "string" && <Smartphone />}
           {device}
         </span>
         <Appearance />
@@ -239,7 +275,19 @@ export function Workbench({
           <Columns
             navigator={showNav && panes.navigator}
             inspector={open.inspector && panes.inspector}
-            editor={open.details ? <Stack editor={panes.editor} details={panes.details} /> : panes.editor}
+            editor={
+              <div className={css.stack}>
+                <Stack editor={panes.editor} details={open.details && panes.details} />
+                {!open.details && (
+                  <div className={css.bar}>
+                    {detailsBar}
+                    <IconButton label="Expand details" onClick={() => toggle("details")}>
+                      <ChevronUp />
+                    </IconButton>
+                  </div>
+                )}
+              </div>
+            }
           />
         )}
       </main>

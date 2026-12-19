@@ -1,8 +1,10 @@
 """USB capture from a selected trusted iOS device on macOS."""
 
 import hashlib
+import logging
 import os
 import platform
+import plistlib
 import subprocess
 import sys
 import time
@@ -11,7 +13,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Condition, Thread
+from threading import Condition, Lock, Thread
 from typing import BinaryIO
 
 from autocruise.core.models import DeviceInfo
@@ -45,11 +47,36 @@ def ensure_ios_helper(*, cache_dir: Path | None = None) -> Path:
         ) from exc
 
 
+logger = logging.getLogger(__name__)
+
+
+def _configuration(serial: str) -> int | None:
+    """Optional transition signal only. Never use the registry to authorize a device."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        data = subprocess.check_output(
+            ["/usr/sbin/ioreg", "-a", "-p", "IOUSB", "-l"], stderr=subprocess.DEVNULL, timeout=1
+        )
+        root = plistlib.loads(data)
+        nodes = root if isinstance(root, list) else [root]
+        while nodes:
+            node = nodes.pop()
+            if not isinstance(node, dict):
+                continue
+            nodes.extend(node.get("IORegistryEntryChildren", ()))
+            if node.get("USB Serial Number") == serial:
+                return node.get("kUSBCurrentConfiguration")
+    except (OSError, subprocess.SubprocessError, ValueError, plistlib.InvalidFileException):
+        pass
+    return None
+
+
 class _USBUnavailable(CaptureError):
     """The selected phone may be re-enumerating as CMIO opens the source."""
 
 
-def _resolve(device: DeviceInfo) -> bytes:
+def _resolve(device: DeviceInfo, deadline: float | None = None) -> bytes:
     if (
         sys.platform != "darwin"
         or device.platform != "ios"
@@ -60,7 +87,10 @@ def _resolve(device: DeviceInfo) -> bytes:
 
     def query(*args: str) -> bytes:
         try:
-            return subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=5)
+            remaining = 5 if deadline is None else min(5, deadline - time.monotonic())
+            if remaining <= 0:
+                raise _USBUnavailable("USB verification timed out")
+            return subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=remaining)
         except subprocess.SubprocessError:
             raise _USBUnavailable("Check libimobiledevice, USB connection and device trust") from None
         except OSError:
@@ -81,7 +111,9 @@ def _resolve(device: DeviceInfo) -> bytes:
             name = raw.removesuffix(b"\n").decode()
         except UnicodeError:
             raise CaptureError("Invalid iOS device identity") from None
-        if not name.strip() or any(ord(c) < 32 for c in name):
+        if not name.strip() or name == "(null)":
+            raise _USBUnavailable("iOS device name unavailable")
+        if any(ord(c) < 32 for c in name):
             raise CaptureError("Invalid iOS device name")
         # Swift compares strings by Unicode canonical equivalence.
         return unicodedata.normalize("NFC", name)
@@ -92,19 +124,37 @@ def _resolve(device: DeviceInfo) -> bytes:
     return name.encode()
 
 
-def _confirm_usb(device: DeviceInfo, name: bytes) -> None:
-    # Opening a muxed source can temporarily remove the phone from usbmux.
-    # Only retry an unavailable read. A changed or ambiguous identity is final.
-    deadline = time.monotonic() + 3
+def _verified_name(device: DeviceInfo, deadline: float, expected: bytes | None = None) -> bytes:
+    """A successful read just before re-enumeration is insufficient after start."""
+    previous = None
+    delay = 0.05
     while True:
         try:
-            if _resolve(device) != name:
+            name = _resolve(device, deadline)
+            if expected is not None and name != expected:
                 raise CaptureError("identity_mismatch")
-            return
+            if expected is None or previous == name:
+                return name
+            previous = name
         except _USBUnavailable:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(0.2)
+            previous = None
+            logger.info("iOS capture: USB identity temporarily unavailable")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise _USBUnavailable("USB verification timed out")
+        time.sleep(min(delay, remaining))
+        delay = min(0.25, delay * 2)
+
+
+def _wait_for_restore(serial: str, baseline: int) -> None:
+    # stopRunning may return before macOS switches the phone back. Observe
+    # the actual configuration rather than assuming specific USB mode numbers.
+    deadline = time.monotonic() + 2
+    while _configuration(serial) != baseline:
+        if time.monotonic() >= deadline:
+            logger.warning("iOS capture: USB restoration unconfirmed")
+            return
+        time.sleep(0.08)
 
 
 def _read_record(pipe: BinaryIO) -> str | AudioChunk | VideoConfiguration | VideoPacket:
@@ -250,22 +300,59 @@ class _Session:
 
 
 class IosCaptureProvider:
-    def __init__(self, *, device_filter: str | None = None):
+    def __init__(self, *, device_filter: str | None = None, keep_discovery: bool = False):
         self.device_filter = device_filter
+        self._keep_discovery = keep_discovery
+        self._lock = Lock()
+        self._discovery: subprocess.Popen | None = None
+
+    def _discover(self, helper: Path) -> None:
+        # A new CMIO assistant may be throttled on rapid re-open. Discovery
+        # has no input, stream or permission to control any phone.
+        with self._lock:
+            if not self._keep_discovery:
+                return
+            if self._discovery is not None:
+                if self._discovery.poll() is None:
+                    return
+                self._discovery.stdin.close()
+            self._discovery = subprocess.Popen(
+                [str(helper), "--discovery", "ios"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+    def close(self) -> None:
+        with self._lock:
+            self._keep_discovery = False
+            proc, self._discovery = self._discovery, None
+        if proc:
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
 
     @contextmanager
     def prepare(self, device: DeviceInfo, plan: CapturePlan) -> Iterator[PreparedCapture]:
-        name = _resolve(device)
         selector = (self.device_filter or "").encode()
         if any(c < 32 for c in selector) or len(selector) > 512:
             raise CaptureError("Invalid iOS capture filter")
         outputs = ("v" if plan.video else "") + ("a" if plan.audio else "")
         helper = ensure_ios_helper()
+        started = time.monotonic()
+        deadline = started + 26
+        name = _verified_name(device, started + 3)
+        baseline = _configuration(device.serial)
+        self._discover(helper)
         for attempt in range(2):
             if attempt:
-                # A just-closed CMIO source can stay invisible to a discovery
-                # session. Recheck identity before starting a fresh process.
-                name = _resolve(device)
+                _verified_name(device, min(deadline, time.monotonic() + 3), name)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise CaptureError("capture_timeout")
             try:
                 proc = subprocess.Popen(
                     [str(helper), "--session", outputs, *(["filtered"] if selector else [])],
@@ -280,15 +367,24 @@ class IosCaptureProvider:
             try:
                 try:
                     identity = name + b"\n" + selector if selector else name
-                    session.command(identity, "ready", timeout=12)
+                    session.command(identity, "ready", timeout=min(17, remaining))
                     # Discovery can outlive a USB change. Verify again before
                     # any subscriber can receive audio or video.
-                    _confirm_usb(device, name)
+                    _verified_name(device, min(deadline, time.monotonic() + 3), name)
+                    logger.info(
+                        "iOS capture ready: attempt=%d elapsed_ms=%d",
+                        attempt + 1,
+                        (time.monotonic() - started) * 1000,
+                    )
                 except CaptureError as exc:
-                    if attempt == 0 and str(exc) == "source_missing":
+                    retry = str(exc) in {"source_missing", "startup_failed", "capture_failed"}
+                    logger.warning("iOS capture start failed: %s, attempt=%d", exc, attempt + 1)
+                    if attempt == 0 and retry:
                         continue
                     raise
                 yield session
                 return
             finally:
                 session.close()
+                if baseline is not None:
+                    _wait_for_restore(device.serial, baseline)

@@ -187,7 +187,7 @@ def test_binary_delivery(preview, monkeypatch):
         VideoPacket(5, b"delta"),
         StreamEnded("private"),
     ]
-    monkeypatch.setattr(client.app.state.capture, "view", lambda *args: nullcontext(reader))
+    monkeypatch.setattr(client.app.state.capture, "view", lambda *args, **kwargs: nullcontext(reader))
     response = client.post("/api/v1/previews", json=select(client)).raise_for_status()
     assert response.headers["content-type"] == MEDIA
     assert response.headers["cache-control"] == "no-store"
@@ -243,7 +243,7 @@ def test_preview_stops_on_transport_loss(preview, monkeypatch, stop):
     sent = []
 
     @contextmanager
-    def view(*args):
+    def view(*args, **kwargs):
         reader = Mock()
         reader.read.return_value = VideoPacket(0, b"media", True)
         try:
@@ -286,7 +286,7 @@ def test_usb_loss_requires_fresh_selection(preview, monkeypatch, reason):
     first, frozen = select(client), select(client)
     reader = Mock()
     reader.read.return_value = StreamEnded(reason)
-    monkeypatch.setattr(client.app.state.capture, "view", lambda *args: nullcontext(reader))
+    monkeypatch.setattr(client.app.state.capture, "view", lambda *args, **kwargs: nullcontext(reader))
     response = client.post("/api/v1/previews", json=first).raise_for_status()
     assert response.content == b"\x00\x00\x00\x02\x04\x02"
     for ticket in (first, frozen):
@@ -419,7 +419,7 @@ def test_restart_while_previous_preview_closes(preview, monkeypatch, outcome):
     generations = []
 
     @contextmanager
-    def view(*args):
+    def view(*args, **kwargs):
         reader = Mock(generation=uuid4())
         reader.read.return_value = StreamEnded("private")
         generations.append(reader.generation)
@@ -471,7 +471,7 @@ def test_stop_without_http_disconnect_only_ends_matching_preview(preview, monkey
     resume = Queue()
 
     @contextmanager
-    def view(*args):
+    def view(*args, **kwargs):
         def read(timeout):
             reads.put(True)
             resume.get(timeout=3)

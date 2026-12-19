@@ -106,6 +106,7 @@ export function useStepReview(
   return {
     position,
     preview,
+    showDevice: () => { setSelected(undefined); if (key) dismiss(key); },
     openSource: (i: number, runId: string) => {
       if (!key) return;
       if (runId === event.session_id + "/" + event.run_id) position.select(i);

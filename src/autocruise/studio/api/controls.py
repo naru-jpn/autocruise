@@ -194,7 +194,9 @@ class Controls:
             with self.leases.condition:
                 self.check_begin(viewer, request)
             try:
-                with self.leases.preview(serial), self.inspector.client(timeout=5) as client:
+                # USB video can force an agent restart. Only this read may wait
+                # for startup. check_begin below still rejects the old frame.
+                with self.leases.preview(serial), self.inspector.client(timeout=190) as client:
                     current = client.resolve_device(serial)
             except (HTTPException, ReinError, ValueError) as exc:
                 raise expired() from exc

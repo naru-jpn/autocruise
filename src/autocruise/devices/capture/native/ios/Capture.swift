@@ -58,7 +58,23 @@ func discover() -> [AVCaptureDevice] {
 
 var sources: [AVCaptureDevice] = []
 enableDiscovery()
-for _ in 0..<60 {
+if args[1] == "--discovery" {
+    // Keep the discovery client registered across Studio previews without
+    // opening inputs or creating an AVCaptureSession. EOF means Studio exited.
+    let discovery = AVCaptureDevice.DiscoverySession(
+        deviceTypes: [.external], mediaType: .muxed, position: .unspecified
+    )
+    _ = discovery.devices
+    DispatchQueue.global().async {
+        while readLine() != nil {}
+        exit(0)
+    }
+    withExtendedLifetime(discovery) { RunLoop.current.run() }
+    exit(0)
+}
+// macOS can defer the screen capture assistant's next launch by ~10s.
+// Keep discovery subscribed across that interval rather than abandoning it.
+for _ in 0..<(managed ? 145 : 60) {
     RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     sources = discover()
     if managed {

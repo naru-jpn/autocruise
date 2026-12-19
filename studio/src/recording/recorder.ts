@@ -208,7 +208,7 @@ export class Recorder {
     };
     // Library delivers exact elements with the displayed image.
     const snapshot = state.demo ? state.latest.current?.snapshot : undefined;
-    const cached = snapshot ? { snapshot, reviewOnly: false } : this.buffer.take(state.canvas.current, frame);
+    const cached = snapshot ? { snapshot, reviewOnly: false } : this.buffer.take(state.canvas.current, frame, y);
     const screen =
       cached?.snapshot.device.screen_width === width && cached.snapshot.device.screen_height === height
         ? cached

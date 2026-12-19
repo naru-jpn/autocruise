@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import re
 import time
 from typing import Any, Self
 
@@ -195,6 +196,22 @@ class ReinClient:
         val = data.get("value")
         return val if isinstance(val, dict) else {}
 
+    def inspect_foreground(self, serial: str, app: str | None) -> bool:
+        """Scope a dedicated Inspector client to an already visible iOS app."""
+        self._app = None
+        if not app or not re.fullmatch(r"[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+", app):
+            return False
+        try:
+            value = self._get_json(f"/devices/{serial}/apps/{app}/state").get("value")
+        except ReinError as exc:
+            if exc.status_code == 404:
+                return False
+            raise
+        if isinstance(value, dict) and value.get("state") == "foreground":
+            self._app = app
+            return True
+        return False
+
     def activate_app(self, serial: str, app_id: str) -> None:
         """Bring `app_id` to foreground on the device (launching if needed)."""
         self._post_json(f"/devices/{serial}/apps/{app_id}/activate")
@@ -224,15 +241,7 @@ class ReinClient:
                 )
             chosen = pool[0]
 
-        try:
-            info = self.get_info(chosen.serial)
-        except ReinError as exc:
-            # CoreMediaIO USB audio capture can momentarily re-enumerate usbmux;
-            # rein serve drops the stale handle on error, so one retry reconnects cleanly.
-            if "usbmux:" not in exc.message:
-                raise
-            time.sleep(0.5)
-            info = self.get_info(chosen.serial)
+        info = self.get_info(chosen.serial)
         screen = info.get("screen") or {}
         platform = str(info.get("platform") or chosen.platform).lower()
         return chosen.model_copy(
@@ -347,18 +356,7 @@ class ReinClient:
 
         if hierarchy:
             params.append(("include", "hierarchy"))
-        try:
-            val = self._read(device.serial, "observe", params.copy(), fresh) or {}
-        except ReinError as exc:
-            # Tearing down a USB preview can drop the agent connection midway
-            # through a snapshot. Fetch a whole new observation, never an input.
-            if device.platform != "ios" or exc.code != "internal" or not (
-                "usbmux:" in exc.message
-                or (exc.message.startswith("agent: GET /") and ': Get "http://agent/' in exc.message)
-            ):
-                raise
-            time.sleep(0.5)
-            val = self._read(device.serial, "observe", params, fresh) or {}
+        val = self._read(device.serial, "observe", params, fresh) or {}
         try:
             elements = _parse_elements(val.get("elements") or [])
             structure = None

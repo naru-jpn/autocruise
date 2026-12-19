@@ -19,6 +19,7 @@ import { Workbench } from "../components/layout/Workbench";
 import { Button, IconButton, Row, Tabs } from "../components/ui/Controls";
 import { useInspector, deviceLabel } from "../api/inspector";
 import { InspectorSteps } from "./Locators";
+import { DeviceMenu } from "./DeviceMenu";
 import { Inspector } from "./Inspector";
 import { Execution } from "./Execution";
 import { useExecution } from "../api/sessions";
@@ -80,14 +81,15 @@ export function App() {
     };
   }, [tree.data, workspace.store]);
   const steps = useSteps(workspace);
-  const recording = useRecording(steps, inspector, () => reveal({ pane: "inspector" }));
+  const recording = useRecording(steps, inspector, () => reveal({ pane: "inspector" }), openProperties);
   const rec = recording.r;
+  // An outstanding action can finish after Stop. Open it once, without
+  // overriding Later or reopening a panel the user has just collapsed.
+  const firstPending = rec?.doc.pending[0];
   useLayoutEffect(() => {
-    if (rec?.selected) {
-      setTab("overview");
-      reveal({ pane: "details" });
-    }
-  }, [rec?.focus]);
+    if (!rec || rec.grant || !firstPending) return;
+    recording.show(rec.selected ?? firstPending);
+  }, [rec, rec?.grant, firstPending?.key]);
   const properties = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const panel = properties.current?.closest("section");
@@ -104,6 +106,10 @@ export function App() {
       return loc && stepOf(loc) === steps?.index;
     })
     .sort(rank);
+  function openProperties() {
+    setTab("overview");
+    reveal({ pane: "details" });
+  }
   function show() {
     setTab("diagnostics");
     reveal({ pane: "details" });
@@ -196,7 +202,7 @@ export function App() {
         ? "No runs recorded"
         : "No project documents";
 
-  const { position, preview, openSource } = useStepReview(
+  const { position, preview, openSource, showDevice } = useStepReview(
     execution,
     runs || rec?.grant || recording.control.wanted ? "" : path,
     session?.base.revision,
@@ -227,18 +233,31 @@ export function App() {
     openSource?.(origin.index, origin.runId);
     setOrigin(undefined);
   }, [origin, session, path, runs, steps?.v.source, steps?.model, draft?.source]);
-  const selectedDevice = inspector.screen?.device ?? inspector.device;
+  const selectedDevice = inspector.device ?? inspector.screen?.device;
   const device = selectedDevice ? deviceLabel(selectedDevice) : execution.active ? "Execution" : "No device";
   return (
     <RecordingContext.Provider value={recording}>
-      <Review.Provider value={{ go, show, inspect: () => reveal({ pane: "inspector" }) }}>
+      <Review.Provider value={{ go, show, properties: openProperties, inspect: () => reveal({ pane: "inspector" }) }}>
         <Library.Provider value={{ project: project.data, entries, store: workspace.store, open: setFile }}>
           <StepReview.Provider value={position}>
             <Workbench
               revealPanel={panel}
+              reading={Boolean(steps?.v.source || execution.active || rec?.grant)}
+              detailsBar={
+                <>
+                  <Button variant="quiet" onClick={openProperties}>{runs ? "Result" : "Properties"}</Button>
+                  <Button variant="quiet" onClick={show}>
+                    {runs ? "Stop reason" : "Problems (" + problems.length + ")"}
+                  </Button>
+                  {!runs && !steps?.v.source && !rec?.locked && steps?.index != null && (
+                    <span>Selected · Step {steps.index + 1}</span>
+                  )}
+                </>
+              }
               revealEditor={jump}
               project={project.data?.name ?? "Local project"}
-              device={device}
+              device={runs || execution.active || project.data?.demo || !project.data ? device :
+                <DeviceMenu state={inspector} reveal={() => { showDevice?.(); reveal({ pane: "inspector" }); }} />}
               runs={runs}
               onNavigate={navigate}
               status={

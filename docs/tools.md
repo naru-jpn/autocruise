@@ -17,7 +17,7 @@ This example targets an Apple Silicon Mac.
 ```sh
 git clone https://github.com/naru-jpn/rein.git
 cd rein
-git checkout --detach 96cff17318c93d19111beb8c1d6d1ea84bd18deb
+git checkout --detach d1203196afdae7f324139a5aeff3b513856c64a0
 make release
 autocruise setup --device --rein-archive dist/rein_dev_darwin_arm64.tar.gz
 ```
@@ -32,7 +32,7 @@ for Android live video. It verifies the SHA-256 digest before installing
 the file alongside rein. If you already have managed rein, run
 `autocruise setup --device` again to add or repair the server without
 reinstalling rein. A verified copy is reused offline. Restart Studio after
-setup and choose **Start live**. No extra flags are needed.
+setup and select the device. No extra flags are needed.
 Removing managed rein also removes that copy of scrcpy-server.
 
 Choose your target below. With standalone rein, replace `autocruise rein`
@@ -67,8 +67,8 @@ With managed rein, Studio can prepare the agent on your Mac.
 4. Choose **Set up device**. Xcode builds and signs the agent locally and
    may update provisioning profiles. Studio then connects to the selected
    device. Keep it unlocked and respond to any trust or UI Automation prompts.
-   The first launch may take a few minutes. Choose **Start live** once the
-   snapshot appears.
+   The first launch may take a few minutes. Live preview starts automatically
+   in supported browsers.
 
 **CLI alternative.** For standalone rein, run setup on the server Mac.
 Replace `ABCDE12345` with your Team ID.
@@ -107,7 +107,7 @@ a host tool leaves device apps and signing settings alone.
 On Apple Silicon, install [weigh](https://github.com/naru-jpn/weigh)
 with uv and Git. Setup creates a separate Python 3.12 environment and
 prepares the selected weights in the Hugging Face cache. Allow several GB
-of free space. For a private checkout, configure Git HTTPS access first.
+of free space.
 
 ```sh
 autocruise setup --ai --model weigh-2b-base

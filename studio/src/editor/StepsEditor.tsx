@@ -14,12 +14,13 @@ import {
   Ellipsis,
   Eye,
   GripVertical,
+  Pencil,
   Plus,
   Pointer,
   Type,
   Workflow,
 } from "lucide-react";
-import { Button, Menu, MenuItem } from "../components/ui/Controls";
+import { Button, IconButton, Menu, MenuItem } from "../components/ui/Controls";
 import { clipboard, title, type Step } from "../documents/outline";
 import { AddStep } from "./AddStep";
 import { intentField, Value } from "./StepFields";
@@ -37,14 +38,6 @@ const icons = {
   vision: Eye,
 };
 
-function primary(row: Step) {
-  if (row.intent) return intentField(row);
-  if (row.verb === "include" || row.verb === "expect") return undefined;
-  const fields = row.fields.filter((f) => f.path.at(-1) !== "timeout" && f.path[1] !== "at");
-  if (row.verb === "type") return fields.find((f) => f.path.join(".") === "type.text");
-  return fields.length === 1 ? fields[0] : undefined;
-}
-
 export function StepsEditor({ steps }: { steps: Steps }) {
   const recording = useContext(RecordingContext);
   const review = useContext(Review);
@@ -53,7 +46,7 @@ export function StepsEditor({ steps }: { steps: Steps }) {
   const [opened, expand] = useState<Step>();
   const expanded = opened ? rows.indexOf(opened) : -1;
   const [adding, add] = useState<number>();
-  const [editing, edit] = useState<{ i: number; intent: boolean }>();
+  const [editing, edit] = useState<number>();
   const [drop, mark] = useState<number>();
   const drag = useRef(false);
   // Outline rows have a fixed height. Keep a buffer above and below the viewport.
@@ -91,7 +84,19 @@ export function StepsEditor({ steps }: { steps: Steps }) {
   useLayoutEffect(() => {
     const el = ref.current!;
     el.scrollTop = v.scroll;
-    const observer = new ResizeObserver(() => setWindowSize(Math.ceil(el.clientHeight / 50) + 28));
+    let height = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      setWindowSize(Math.ceil(el.clientHeight / 50) + 28);
+      if (el.clientHeight < height && v.selected.length === 1) {
+        const selected = el.querySelector('[data-row="' + v.selected[0] + '"]');
+        const bottom = selected?.getBoundingClientRect().bottom;
+        const top = el.getBoundingClientRect().top;
+        if (bottom && bottom <= top + height && bottom > top + el.clientHeight) {
+          selected?.scrollIntoView({ block: "nearest" });
+        }
+      }
+      height = el.clientHeight;
+    });
     observer.observe(el);
     return () => {
       observer.disconnect();
@@ -136,7 +141,7 @@ export function StepsEditor({ steps }: { steps: Steps }) {
     changed();
   }
   function keys(e: KeyboardEvent, i: number) {
-    if (e.nativeEvent.isComposing) return;
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
     const k = e.key.toLowerCase(),
       mod = e.metaKey || e.ctrlKey;
     const delta = k === "arrowup" ? -1 : 1;
@@ -168,8 +173,8 @@ export function StepsEditor({ steps }: { steps: Steps }) {
     } else if (k === "/" || (k === "enter" && e.shiftKey)) add(k === "/" ? at : i + 1);
     else if (k === "enter" || k === "f2") {
       select(i);
-      if (k === "f2" || primary(rows[i]!)) edit({ i, intent: k === "f2" });
-      else steps.reveal(i);
+      if (k === "f2") edit(i);
+      else review.properties();
     } else if (k === "escape") {
       if (v.selected.length > 1) select(i);
       else if (v.insertion != null) point();
@@ -259,8 +264,7 @@ export function StepsEditor({ steps }: { steps: Steps }) {
           const i = first + offset;
           const Icon = icons[row.verb],
             selected = v.selected.includes(i);
-          const field =
-            selected && editing?.i === i ? (editing.intent ? intentField(row) : primary(row)) : undefined;
+          const field = selected && editing === i ? intentField(row) : undefined;
           const issue = steps.doc.analysis?.diagnostics
             .filter((d) => {
               const site = atFile(d, steps.doc.base.path);
@@ -303,7 +307,7 @@ export function StepsEditor({ steps }: { steps: Steps }) {
                     select(i, e.shiftKey, e.ctrlKey || e.metaKey);
                     if (!e.shiftKey && !e.ctrlKey && !e.metaKey) position?.select(i);
                   }}
-                  onDoubleClick={() => (primary(row) ? edit({ i, intent: false }) : steps.reveal(i))}
+                  onDoubleClick={review.properties}
                 >
                   {position && <StepMark position={position} index={i} />}
                   <span className={css.num}>{String(i + 1).padStart(2, "0")}</span>
@@ -351,6 +355,16 @@ export function StepsEditor({ steps }: { steps: Steps }) {
                     {expanded === i ? "⌄" : "›"}
                   </Button>
                 )}
+                <IconButton
+                  label={"Edit step " + (i + 1)}
+                  className={css.more}
+                  onClick={() => {
+                    select(i);
+                    review.properties();
+                  }}
+                >
+                  <Pencil />
+                </IconButton>
                 <Menu
                   trigger={
                     <button
@@ -363,7 +377,7 @@ export function StepsEditor({ steps }: { steps: Steps }) {
                     </button>
                   }
                 >
-                  <MenuItem onSelect={() => edit({ i, intent: true })}>Edit intent</MenuItem>
+                  <MenuItem onSelect={() => edit(i)}>Edit intent</MenuItem>
                   <MenuItem onSelect={() => steps.reveal(i)}>Show source</MenuItem>
                   <MenuItem
                     onSelect={() => {

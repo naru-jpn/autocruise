@@ -22,3 +22,11 @@ export function closeForReview(a: Uint8ClampedArray, b: Uint8ClampedArray) {
   }
   return true;
 }
+
+// iOS USB video substitutes a presentation clock and battery. Only offer
+// manual suggestions below that strip. Never use this comparison for insertion.
+export const iosStatusRows = 8;
+export function iosReviewMatch(a: Uint8ClampedArray, b: Uint8ClampedArray) {
+  const offset = iosStatusRows * 64 * 4;
+  return a.length === 112 * 64 * 4 && closeForReview(a.subarray(offset), b.subarray(offset));
+}

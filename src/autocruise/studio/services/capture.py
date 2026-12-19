@@ -1,5 +1,6 @@
 """Studio media ownership. No HTTP transport or UI state lives here."""
 
+import logging
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
@@ -91,6 +92,7 @@ class _Slot:
     session: CaptureSession | None = None
     plan: CapturePlan | None = None
     target: tuple[str, str] | None = None
+    pending: str | None = None
     owner: str | None = None
     readers: dict[VideoStream, Grant] = field(default_factory=dict)
     timer: Timer | None = None
@@ -108,6 +110,7 @@ class _Slot:
                 cleanup.callback(reader.close)
 
     def release(self):
+        self.pending = None
         self.owner = None
         self.session = None
         self.plan = None
@@ -130,7 +133,7 @@ class CaptureCoordinator:
         self.leases = leases
         self.playback = playback
         self.idle_seconds = idle_seconds
-        self.providers: dict[str, CaptureProvider] = {"ios": IosCaptureProvider()}
+        self.providers: dict[str, CaptureProvider] = {"ios": IosCaptureProvider(keep_discovery=True)}
         if server:
             self.providers["android"] = AndroidCaptureProvider(server)
         self._slots: dict[str, _Slot] = {}
@@ -140,6 +143,42 @@ class CaptureCoordinator:
             if self.leases.closed:
                 raise HTTPException(409, "Studio is closing.")
             return self._slots.setdefault(serial, _Slot())
+
+    def prepare_preview(self, device: DeviceInfo, endpoint: str, epoch: int):
+        """Switch USB modes before starting XCUITest. No reader or control grant yet."""
+        if device.platform != "ios" or device.kind != "device":
+            return
+        slot = self._slot(device.serial)
+        with slot.transition:
+            if slot.session or slot.owner or slot.pending or self.leases.epoch(device.serial) != epoch:
+                return
+            try:
+                self._prepare(slot, device, endpoint, CapturePlan(video=True))
+            except (CaptureError, OSError):
+                # Selection can still use snapshots. The viewer reports Live errors.
+                return
+            # Allow one CoreDevice rediscovery and a cold Agent launch.
+            self._idle(slot, device.platform, preparing=True)
+
+    def retain_preview(self, serial: str | None, execution: str) -> Callable[[], None]:
+        """Pin only the transport while Run resolves its device, never a control grant."""
+        if not serial:
+            return lambda: None
+        slot = self._slot(serial)
+        with slot.transition:
+            if not slot.readers or slot.owner or slot.pending or not slot.target or slot.target[1] != "ios":
+                return lambda: None
+            slot.pending = execution
+            slot.cancel_timer()
+
+        def finish():
+            with slot.transition:
+                if slot.pending == execution:
+                    slot.pending = None
+                    if not slot.readers and slot.owner is None:
+                        slot.release()
+
+        return finish
 
     def _prepare(
         self, slot: _Slot, device: DeviceInfo, endpoint: str, plan: CapturePlan, ios_filter: str | None = None
@@ -181,7 +220,9 @@ class CaptureCoordinator:
             raise HTTPException(409, "Preview expired.")
 
     @contextmanager
-    def view(self, grant: Grant, device: DeviceInfo) -> Iterator[VideoStream]:
+    def view(
+        self, grant: Grant, device: DeviceInfo, *, stop_requested: Callable[[], bool] = lambda: False
+    ) -> Iterator[VideoStream]:
         """Each tab borrows one reader. Only a standalone viewer may create a scope."""
         if (device.serial, device.platform) != (grant.serial, grant.platform):
             raise HTTPException(409, "Capture target changed.")
@@ -207,7 +248,7 @@ class CaptureCoordinator:
                     raise
                 slot.readers[reader] = grant
             except BaseException:
-                if not slot.readers and slot.owner is None:
+                if not slot.readers and slot.owner is None and slot.pending is None:
                     slot.release()
                 raise
         try:
@@ -219,10 +260,13 @@ class CaptureCoordinator:
                     try:
                         reader.close()
                     finally:
-                        if not slot.readers and slot.owner is None:
-                            self._idle(slot, device.platform)
+                        if not slot.readers and slot.owner is None and slot.pending is None:
+                            if stop_requested():
+                                slot.release()
+                            else:
+                                self._idle(slot, device.platform)
 
-    def _idle(self, slot: _Slot, platform: str):
+    def _idle(self, slot: _Slot, platform: str, *, preparing: bool = False):
         if platform != "ios" or self.idle_seconds <= 0:
             slot.release()
             return
@@ -232,7 +276,7 @@ class CaptureCoordinator:
                 if slot.timer is timer:
                     slot.release()
 
-        timer = slot.timer = Timer(self.idle_seconds, expire)
+        timer = slot.timer = Timer(12 if preparing else self.idle_seconds, expire)
         timer.daemon = True
         timer.start()
 
@@ -260,6 +304,7 @@ class CaptureCoordinator:
             if (
                 not slot.readers
                 and slot.owner is None
+                and slot.pending is None
                 and grant.execution is None
                 and self.leases.is_current(grant.serial, grant.epoch)
             ):
@@ -343,9 +388,12 @@ class CaptureCoordinator:
                         video = bool(
                             execution
                             and not sensitive
-                            and slot.readers
+                            and (slot.readers or slot.pending == execution)
                             and slot.target == (endpoint, device.platform)
                         )
+                        if slot.pending == execution and execution is not None:
+                            slot.pending = None
+                            logging.getLogger(__name__).info("iOS preview handoff: reuse=%s", video)
                         slot.detach()
                     self.leases.drain(device.serial)
                     check()
@@ -392,7 +440,12 @@ class CaptureCoordinator:
 
     def close(self):
         self.leases.close()
-        self.reset_previews()
+        try:
+            self.reset_previews()
+        finally:
+            provider = self.providers.get("ios")
+            if isinstance(provider, IosCaptureProvider):
+                provider.close()
 
 
 class PlatformMismatch(ValueError):

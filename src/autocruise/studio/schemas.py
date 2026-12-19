@@ -92,6 +92,7 @@ class ErrorDetail(BaseModel):
         "input_unknown",
         "stale_frame",
         "ios_setup_required",
+        "duplicate_device_name",
         "device_unavailable",
     ]
     message: str

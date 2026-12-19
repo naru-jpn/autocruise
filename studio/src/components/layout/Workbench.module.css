@@ -52,3 +52,25 @@
   .head nav button { padding: 0 6px; }
   .status { padding: 0 8px; }
 }
+
+.stack { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.bar {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  color: var(--secondary);
+  padding: 3px 8px;
+  gap: var(--space-1);
+}
+.bar > span { font-size: var(--text-small); margin-left: auto; }
+.bar > button:last-child { margin-left: auto; }
+.bar > span + button:last-child { margin-left: 0; }
+.details { position: relative; height: 100%; overflow: auto; overflow-wrap: anywhere; }
+.details > div > [role="tablist"] {
+  position: sticky;
+  background: var(--surface);
+  top: 0;
+  z-index: 1;
+  padding-right: 44px;
+}
+.details > .collapse { position: sticky; float: right; top: 4px; margin: 4px 8px 0 0; z-index: 2; }

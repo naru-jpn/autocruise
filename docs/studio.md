@@ -30,14 +30,16 @@ On narrower screens, use the project toggle to reveal the file list.
 ### Record a scenario
 
 1. Open a scenario or choose **+** in Project and create a **Scenario** draft.
-2. Select an unlocked test device. In Steps, choose **Record** to append or
-   **Record after** from a row menu to insert. Earlier steps are not replayed.
-   Check the device and wait for **Controlling device** before tapping.
+2. Select an unlocked test device. Wait for **Live**, choose **Control**,
+   then choose **Record** in Inspector to append. To insert, choose
+   **Record after** from a row menu. Earlier steps are not replayed.
+   Check the device name and wait for **Recording** before tapping.
 3. Tap or drag in the preview. Wheel strokes and drags become
    [swipes](scenario-spec.md). Direct interaction on the phone is not recorded.
    To add an assertion, choose **Inspect**, freeze the screen, pick an element
    and add **Expect**. Resume live video and choose **Control** to continue.
-4. Choose **Stop** to return to Inspect. Check **Needs review** in Properties.
+4. Choose **Stop** to return to Inspect. If an action needs review, Studio
+   opens it in **Properties**. Select a **Needs review** row to return to it.
    Choose a target, enter an ID, explicitly accept device coordinates or discard
    the action. A lost response needs manual verification on the device.
 5. Resolve all remaining actions, review Steps or Source, and **Save**.
@@ -67,8 +69,15 @@ Undo or a reload.
 ### Edit steps
 
 Scenarios, flows and handlers open in **Steps** when Studio can read their
-step list. Select a row to edit its **Properties**. Press Enter to apply
-a field change or Escape to cancel it. Choose **Show source** to jump to
+step list. A single click selects a row. Double-click it, press Enter on
+the focused row, or choose its pencil to open **Properties**. Select another
+step to update the open panel. Press Enter in a field to apply a change
+or Escape to cancel it.
+
+Drag the divider to resize the panel. Collapse it with the down arrow or
+press Escape on a focused row. The panel remembers its height. On smaller
+screens, use **Details** to switch between the editor and the panel.
+Choose **Show source** to jump to
 that step in the file. Both views share one draft and undo history.
 
 **Add step** appends to the list by default. To insert several actions
@@ -221,25 +230,34 @@ clips. Use an isolated test device because playback can include other apps.
 ## Inspect a device
 
 After [device setup](tools.md#device-automation), unlock your device and open **Inspector** in Workspace.
-Select **Find devices**, then choose the device. The panel shows the latest
-screen, its age, the image dimensions and the number of detected elements.
+Use **Choose device** in the header or **Find devices** in Inspector.
+Studio shows the model, device name, OS version and USB connection when
+available. Matching models include the last six characters of the device ID.
+The header keeps the selected target visible as you edit.
 **Inspect** is read-only and selected by default. Selecting a device also targets the next Run,
 Debug or Step at that device.
 
-**Snapshot** follows the device through periodic observations. Choose
-**Start live** for smooth, read-only video on a local USB device. This
+**Live** starts automatically on supported physical devices. Video
 requires H.264 decoding via WebCodecs and the [USB prerequisites](capture.md).
 With multiple USB iPhones, give each a distinct device name. Studio uses the
 selected serial to identify the phone and its exact name to find its video input.
+When Live starts automatically on iOS, Studio prepares the USB video input
+before contacting the automation agent. The first connection can take longer
+while Xcode rediscovers the phone. Studio keeps device discovery available
+until shutdown. Stopping the last standalone viewer releases its video input.
 For Android, run `autocruise setup --device` once and restart Studio.
 To use a separate copy, pass `--scrcpy-server /path/to/scrcpy-server-v4.0`.
 If Studio falls back to snapshots, check `autocruise doctor` and confirm
 that `adb devices -l` lists your authorized USB device.
 No audio is sent to the browser. If the device or decoder is unavailable,
-Inspector continues with snapshots. **Stop live** returns to snapshots. Reconnecting an iPhone shortly after
+Inspector continues with periodic snapshots. **Stop live** returns to
+snapshots. Choose **Start live** to resume video. Reconnecting an iPhone shortly after
 disconnecting may take several seconds while macOS rediscovers the device.
-If USB is lost during live inspection, reconnect, unlock and select the device
-again. Studio never repeats a device action on reconnection.
+If the connection drops, unlock the device, check USB and choose **Reconnect**
+or select a device again. Studio never repeats an input or restores Control
+on reconnection. For iOS, set the project app ID in `autocruise.toml` so
+Inspector can read its elements even when you opened the app manually.
+Inspection never activates a background app.
 
 In **Inspect** with Live video, click the image or use **Freeze screen** to request a new
 snapshot and its matching element tree. The device keeps running. Check the
@@ -310,9 +328,9 @@ and elements together and clears the previous selection.
 
 ### Control a device
 
-With an unlocked USB device selected, choose **Control**. Studio starts
-live video if needed. If you froze a snapshot, resume the preview first.
-Wait for **Controlling device** and check the device name. Clicks now
+With an unlocked USB device selected, wait for **Live** and choose **Control**.
+If you froze a snapshot, resume the preview first. Wait for **Controlling**
+and check the device name. Clicks now
 operate the real device, including dialogs and system controls.
 
 - Click inside the image to tap that exact position. The ring marks your

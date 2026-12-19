@@ -331,6 +331,7 @@ export function SourceEditor({
                 onClick={() => {
                   steps.v.selected = [];
                   steps.changed();
+                  review.properties();
                 }}
               >
                 {outline.name || session.base.path}
@@ -342,6 +343,7 @@ export function SourceEditor({
                 onClick={() => {
                   steps.v.selected = [];
                   steps.changed();
+                  review.properties();
                 }}
               >
                 When · {conditionKey(map(outline.root.get("when", true)?.toJSON())) || "Set trigger"}　→　

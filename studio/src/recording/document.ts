@@ -25,7 +25,9 @@ export function commit(doc: DocumentSession, at: number, items: Block[], issue?:
     pending.push(row.at > at || (row.at === at && after) ? { ...row, at: row.at + items.length } : row);
   }
   if (issue && !after) throw Error("Action already reviewed.");
-  doc.record([edit], pending);
+  // Use the new document's offsets so Properties follows the recorded action.
+  const last = items.length ? next.rows[at + items.length - 1] : undefined;
+  doc.record([edit], pending, last?.node.range?.[0]);
 }
 export function insert(doc: DocumentSession, at: number, step: Record<string, unknown>, issue?: Issue) {
   commit(doc, at, [block(outline(doc), step)], issue);

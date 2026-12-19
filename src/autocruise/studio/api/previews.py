@@ -44,6 +44,7 @@ class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["device", "execution"]
     target: str = Field(min_length=1, max_length=512)
+    live: bool = False
 
 
 class Ticket(BaseModel):
@@ -56,6 +57,7 @@ class PreviewRequest(Ticket):
 
 
 class StopPreview(Ticket):
+    release: bool = False
     preview_id: str = Field(min_length=32, max_length=64)
 
 
@@ -67,6 +69,7 @@ class Viewer:
     streaming: bool = False
     preview_id: str | None = None
     stopped: bool = False
+    release_source: bool = False
     restart: anyio.Event | None = None
     library: "Library | None" = None
     frames: controls.Frames = field(default_factory=controls.Frames)
@@ -141,12 +144,19 @@ class Preview(Response):
         try:
             try:
                 reader = await anyio.to_thread.run_sync(
-                    stack.enter_context, self.coordinator.view(grant, self.viewer.device)
+                    stack.enter_context,
+                    self.coordinator.view(
+                        grant, self.viewer.device, stop_requested=lambda: self.viewer.release_source
+                    ),
                 )
                 self.coordinator.validate(grant)
             except HTTPException as exc:
                 raise expired() from exc
             except (CaptureError, OSError) as exc:
+                if str(exc) == "Give the selected iOS device a unique name":
+                    raise Problem(
+                        409, "duplicate_device_name", "Rename one of the connected iPhones and retry Live."
+                    ) from exc
                 raise Problem(502, "device_unavailable", "Live preview unavailable. Use Snapshot.") from exc
 
             async with anyio.create_task_group() as group:
@@ -239,6 +249,11 @@ def register(router, inspector, sessions):
                 before = coordinator.leases.epoch(request.target)
                 # A cold XCUITest launch can take up to three minutes in rein.
                 with inspector.client(timeout=190) as client:
+                    if request.live and not inspector.settings.demo:
+                        for candidate in client.list_devices():
+                            if candidate.serial == request.target:
+                                coordinator.prepare_preview(candidate, inspector.settings.rein_url, before)
+                                break
                     device = client.resolve_device(request.target)
                 if device.serial != request.target:
                     raise expired()
@@ -334,6 +349,7 @@ def register(router, inspector, sessions):
             viewer = viewers.get(ticket.grant)
             if viewer and viewer.preview_id == ticket.preview_id:
                 viewer.stopped = True
+                viewer.release_source = ticket.release
                 inputs.release(viewer)
 
     @router.post(
@@ -363,6 +379,7 @@ def register(router, inspector, sessions):
                 viewer.streaming = True
                 viewer.preview_id = ticket.preview_id
                 viewer.stopped = False
+                viewer.release_source = False
         finally:
             with lock:
                 viewer.restart = None

@@ -6,8 +6,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, Header, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from autocruise.core.models import DeviceInfo
 from autocruise.scenarios.locators import Candidate, suggest
+from autocruise.tools.runtime import is_managed
 
 from ..errors import Problem, install_errors
 from ..schemas import (
@@ -24,6 +24,7 @@ from ..schemas import (
     Write,
 )
 from ..services.capture import CaptureCoordinator
+from ..services.discovery import DeviceChoice, choices
 from ..services.documents import Documents
 from ..services.inspector import Inspector, LocatorRequest
 from ..services.runs import list_runs, recorded_image, recorded_run
@@ -122,9 +123,12 @@ def create_api(settings: StudioSettings, coordinator: CaptureCoordinator | None 
     app.state.capture = coordinator
     inspector = Inspector(settings, coordinator.leases)
 
-    @router.get("/devices")
-    def devices() -> list[DeviceInfo]:
-        return inspector.devices()
+    @router.get("/devices", response_model_exclude_none=True)
+    def devices(response: Response) -> list[DeviceChoice]:
+        response.headers["Cache-Control"] = "no-store"
+        found = inspector.devices()
+        local = not settings.demo and is_managed("rein", settings.rein_url)
+        return choices(found, local)
 
     @router.post("/locators")
     def locators(request: LocatorRequest) -> list[Candidate]:

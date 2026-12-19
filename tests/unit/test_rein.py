@@ -270,7 +270,7 @@ def test_setup_uses_public_app_routes_and_reports_errors():
 
 
 @pytest.mark.parametrize("platform,transport", [("ios", True), ("ios", False), ("android", True)])
-def test_observation_recovers_only_ios_agent_read_disconnect(platform, transport):
+def test_observation_leaves_transport_recovery_to_rein(platform, transport):
     requests = []
 
     def handler(request):
@@ -282,12 +282,29 @@ def test_observation_recovers_only_ios_agent_read_disconnect(platform, transport
 
     device = DeviceInfo(serial="phone", platform=platform)
     with _mock_client(handler) as client:
-        if platform == "ios" and transport:
+        with pytest.raises(ReinError):
             client.observe(device, 1, fresh=True)
-            assert len(requests) == 2
-            assert requests[0].url == requests[1].url
-            assert all(r.method == "GET" and r.url.params.get_list("fresh") == ["1"] for r in requests)
-        else:
-            with pytest.raises(ReinError):
-                client.observe(device, 1, fresh=True)
-            assert len(requests) == 1
+        assert len(requests) == 1
+        assert requests[0].url.params.get_list("fresh") == ["1"]
+
+
+def test_inspector_scopes_only_foreground_ios_app():
+    phone = DeviceInfo(serial="test", platform="ios")
+    states = iter(["foreground", "background"])
+    observed = []
+
+    def handler(request):
+        assert request.method == "GET"
+        if request.url.path == "/devices/test/apps/org.example.demo/state":
+            return httpx.Response(200, json={"value": {"state": next(states)}})
+        assert request.url.path == "/devices/test/observe"
+        observed.append(request.url.params.get("app"))
+        return httpx.Response(200, json={"value": {}})
+
+    with _mock_client(handler) as client:
+        assert not client.inspect_foreground("test", "../invalid")
+        assert client.inspect_foreground("test", "org.example.demo")
+        client.observe(phone, 1)
+        assert not client.inspect_foreground("test", "org.example.demo")
+        client.observe(phone, 2)
+    assert observed == ["org.example.demo", None]

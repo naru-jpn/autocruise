@@ -453,3 +453,62 @@ def test_loss_report_from_previous_viewer_cannot_end_execution_audio(studio):
         manager.validate(attached)
         assert native.live == {PHONE.serial}
         assert audio.snapshot().pcm_bytes
+
+
+def test_run_claim_survives_browser_release_before_device_resolution(studio):
+    manager, native = studio
+    grant = manager.select(PHONE, URL)
+    with manager.view(grant, PHONE):
+        finish = manager.retain_preview(PHONE.serial, "run")
+        manager.disconnect(grant)
+        with pytest.raises(HTTPException):
+            manager.validate(grant)
+    try:
+        with run(manager):
+            assert native.log == [("phone", VIDEO)]
+            manager.select(PHONE, URL, execution="run")
+    finally:
+        finish()
+    assert not native.live
+
+
+def test_cancel_before_device_resolution_releases_retained_transport(studio):
+    manager, native = studio
+    grant = manager.select(PHONE, URL)
+    with manager.view(grant, PHONE):
+        finish = manager.retain_preview(PHONE.serial, "cancelled")
+    manager.disconnect(grant)
+    assert native.live
+    finish()
+    assert not native.live
+
+
+def test_explicit_stop_skips_idle_window_without_revoking_selection(studio):
+    manager, native = studio
+    grant = manager.select(PHONE, URL)
+    with manager.view(grant, PHONE, stop_requested=lambda: True):
+        assert native.live
+    assert not native.live
+    manager.validate(grant)
+
+
+def test_auto_live_prepares_without_publishing_or_reopening(studio):
+    manager, native = studio
+    epoch = manager.leases.epoch(PHONE.serial)
+    manager.prepare_preview(PHONE, URL, epoch)
+    assert native.live and not hasattr(native, "publish")
+    grant = manager.select(PHONE, URL)
+    with manager.view(grant, PHONE, stop_requested=lambda: True):
+        assert len(native.log) == 1
+    assert not native.live
+
+
+def test_auto_live_is_optional_and_respects_epoch(studio):
+    manager, native = studio
+    epoch = manager.leases.epoch(PHONE.serial)
+    manager.prepare_preview(PHONE, URL, epoch + 1)
+    assert not native.log
+    native.reject = CapturePlan(video=True)
+    manager.prepare_preview(PHONE, URL, epoch)
+    assert not native.live
+    manager.validate(manager.select(PHONE, URL))

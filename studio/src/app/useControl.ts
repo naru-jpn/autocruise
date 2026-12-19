@@ -8,7 +8,7 @@ type State = ReturnType<typeof useInspector>;
 type Display = Schema["Display"];
 type Mark = { x: number; y: number; end?: { x: number; y: number } };
 type Request = { grant: string; reviewed: boolean };
-const uncertain = "Input outcome unknown. Check the device before continuing.";
+const uncertain = "We couldn’t confirm the last input. Check the device. It won’t be sent again.";
 
 function release(control: string) {
   void client.POST("/controls/release", { body: { control }, keepalive: true }).catch(() => {});
@@ -35,7 +35,7 @@ export function useControl(state: State, record:Prepare, blocked:boolean) {
     warn("");
     prompt(false);
     set({grant: controlGrant, reviewed});
-    if (!live) state.startLive();
+
   }
   useLayoutEffect(() => {
     stop();
@@ -89,7 +89,7 @@ export function useControl(state: State, record:Prepare, blocked:boolean) {
     }
     function current(): Display | undefined {
       const last = latest.current;
-      if (disposed || document.hidden || !last || !first || last.frame.stream !== first.stream ||
+      if (disposed || document.hidden || screen !== canvas.current || !screen.isConnected || !last || !first || last.frame.stream !== first.stream ||
           last.frame.config !== first.config || performance.now() - last.time > 1500) return;
       return last.frame;
     }
@@ -111,6 +111,7 @@ export function useControl(state: State, record:Prepare, blocked:boolean) {
       catch {return end("Input not sent. Check the recording.")}
       sending = gesture.kind;
       waiting = frame.packet;
+      report("Sending input…");
       busyTimer = window.setTimeout(() => report("Waiting for the device…"), 600);
       try {
         const result = await client.POST("/controls/input", {
@@ -121,7 +122,8 @@ export function useControl(state: State, record:Prepare, blocked:boolean) {
           const detail = result.error?.error;
           const unknown = !detail || detail.code === "input_unknown" || (result.response.status >= 500 && detail.code !== "storage_error");
           admission?.finish(unknown?"unknown":"rejected");
-          return end(unknown ? uncertain : detail.message, unknown);
+          return end(unknown ? uncertain : detail.code === "stale_frame" ?
+            "Input not sent. Check the latest screen and choose Control again." : detail.message, unknown);
         }
         if(admission?.waitForDemo) await admission.waitForDemo;
         admission?.finish("sent");
@@ -129,7 +131,7 @@ export function useControl(state: State, record:Prepare, blocked:boolean) {
         waiting = Math.max(waiting, Number(result.response.headers.get("X-Control-Through")));
         sending = undefined;
         window.clearTimeout(busyTimer);
-        report("");
+        report("Input sent. Waiting for a new frame…");
       } catch {
         admission?.finish("unknown");
         end(uncertain, true);
@@ -205,11 +207,20 @@ export function useControl(state: State, record:Prepare, blocked:boolean) {
       if (!current()) return end("Live video changed or stopped. Check the screen and enable Control again.");
       if (ready()) report("");
     }, 200);
-    async function acquire(frame: Display, request: Request) {
+    async function acquire(frame: Display, request: Request, retry = true): Promise<void> {
+      const preparing = window.setTimeout(() => {
+        if (!disposed) report("Waiting for the device agent… Esc to cancel");
+      }, 1500);
       try {
         const acquired = await client.POST("/controls", {
-          body: { ...request, frame }, signal: AbortSignal.timeout(4000),
+          body: { ...request, frame }, signal: AbortSignal.timeout(200000),
         });
+        // A cold iOS agent can outlive the original frame. Only an explicit
+        // refusal to grant control may be retried, never a gesture.
+        if (retry && !disposed && acquired.error?.error.code === "stale_frame") {
+          const next = current();
+          if (next && next.packet > frame.packet) return acquire(next, request, false);
+        }
         const result=unwrap(acquired);
         width=Number(acquired.response.headers.get("X-Control-Width"));
         height=Number(acquired.response.headers.get("X-Control-Height"));
@@ -218,8 +229,11 @@ export function useControl(state: State, record:Prepare, blocked:boolean) {
         activate(true);
         report("");
       } catch (e) {
-        end(e instanceof StudioError ? e.message : "Could not enable Control. Try again.",
-          e instanceof StudioError && e.detail.code === "input_unknown");
+        const unknown = e instanceof StudioError && e.detail.code === "input_unknown";
+        end(unknown ? uncertain : e instanceof StudioError ? e.message :
+          "Control is off. Unlock the device and choose Control again.", unknown);
+      } finally {
+        window.clearTimeout(preparing);
       }
     }
     void acquire(first, request);

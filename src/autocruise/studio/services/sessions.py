@@ -473,6 +473,21 @@ class Sessions:
                 del self.items[next(k for k, v in self.items.items() if v.latest.state in TERMINAL)]
             item.record("session.preparing", state="preparing")
             self.items[item.latest.session_id] = item
-            item.thread = Thread(target=item.execute, args=(runner, scenario, binding, folder), daemon=True)
-            item.thread.start()
+            # The browser releases its selection as soon as it sees "preparing".
+            # Retain the live iOS source before publishing that transition.
+            finish = self.capture.retain_preview(serial if not sensitive else None, item.latest.session_id)
+
+            def execute():
+                try:
+                    item.execute(runner, scenario, binding, folder)
+                finally:
+                    finish()
+
+            item.thread = Thread(target=execute, daemon=True)
+            try:
+                item.thread.start()
+            except BaseException:
+                finish()
+                del self.items[item.latest.session_id]
+                raise
         return item.snapshot()

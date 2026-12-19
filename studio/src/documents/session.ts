@@ -113,14 +113,22 @@ export class DocumentSession {
   get pending() {
     return this.state.field(outstanding);
   }
-  record(changes: Edit[], pending: Issue[]) {
+  record(changes: Edit[], pending: Issue[], anchor?: number) {
     const tr = this.state.update({
       changes,
+      selection: anchor == null ? undefined : { anchor },
       effects: issues.of(pending),
       annotations: isolateHistory.of("full"),
     });
     if (this.dispatch) this.dispatch(tr);
     else this.apply(tr);
+    if (anchor != null) {
+      // CodeMirror uses the first post-edit selection for redo. Without
+      // this checkpoint it maps the previous cursor through the insertion.
+      const checkpoint = this.state.update({ selection: this.state.selection });
+      if (this.dispatch) this.dispatch(checkpoint);
+      else this.apply(checkpoint);
+    }
   }
   get dirty() {
     return this.pending.length > 0 || this.base.revision === "" || this.source !== this.base.source;

@@ -747,6 +747,49 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** DeviceChoice */
+        DeviceChoice: {
+            /**
+             * Kind
+             * @default
+             */
+            kind: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /** Name */
+            name?: string | null;
+            /** Platform */
+            platform: string;
+            /**
+             * Screen Height
+             * @default 0
+             */
+            screen_height: number;
+            /**
+             * Screen Scale
+             * @default 1
+             */
+            screen_scale: number;
+            /**
+             * Screen Width
+             * @default 0
+             */
+            screen_width: number;
+            /** Serial */
+            serial: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /** Usb */
+            usb?: boolean | null;
+            /** Version */
+            version?: string | null;
+        };
         /**
          * DeviceInfo
          * @description Connected device metadata from `rein serve`.
@@ -945,7 +988,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "forbidden" | "unauthorized" | "invalid_request" | "not_found" | "method_not_allowed" | "document_not_found" | "document_invalid" | "document_conflict" | "revision_required" | "storage_error" | "internal_error" | "session_conflict" | "device_busy" | "control_expired" | "input_unknown" | "stale_frame" | "ios_setup_required" | "device_unavailable";
+            code: "forbidden" | "unauthorized" | "invalid_request" | "not_found" | "method_not_allowed" | "document_not_found" | "document_invalid" | "document_conflict" | "revision_required" | "storage_error" | "internal_error" | "session_conflict" | "device_busy" | "control_expired" | "input_unknown" | "stale_frame" | "ios_setup_required" | "duplicate_device_name" | "device_unavailable";
             /** Diagnostics */
             diagnostics?: components["schemas"]["Diagnostic"][] | null;
             /** Message */
@@ -1221,6 +1264,11 @@ export interface components {
              * @enum {string}
              */
             kind: "device" | "execution";
+            /**
+             * Live
+             * @default false
+             */
+            live: boolean;
             /** Target */
             target: string;
         };
@@ -1323,6 +1371,11 @@ export interface components {
             grant: string;
             /** Preview Id */
             preview_id: string;
+            /**
+             * Release
+             * @default false
+             */
+            release: boolean;
         };
         /** Swipe */
         "Swipe-Output": {
@@ -1876,7 +1929,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeviceInfo"][];
+                    "application/json": components["schemas"]["DeviceChoice"][];
                 };
             };
             /** @description Unauthorized */

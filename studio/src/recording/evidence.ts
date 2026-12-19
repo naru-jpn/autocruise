@@ -1,4 +1,4 @@
-import { same, closeForReview } from "./pixels";
+import { same, closeForReview, iosReviewMatch, iosStatusRows } from "./pixels";
 import { client, unwrap, type Schema } from "../api/client";
 import { indexElements, relativePoint, type Point } from "../app/hitTest";
 import { pickedTarget } from "../app/locatorView";
@@ -12,18 +12,37 @@ type Sample = {
   pixels: Uint8ClampedArray;
   time: number;
   reviewOnly: boolean;
+  statusExcluded: boolean;
 };
 export type Option = { label: string; target: Record<string, unknown>; at?: Point };
 export type Suggestion = { reason: Issue["reason"]; choices: Option[]; automatic?: Record<string, unknown> };
 
 function sample(image: CanvasImageSource, smooth = false) {
   const thumb = document.createElement("canvas");
-  thumb.width = 64;
-  thumb.height = 112;
+  // Average subpixels explicitly for review. Some browsers use point
+  // sampling even with high imageSmoothingQuality at large scale ratios.
+  const scale = smooth ? 4 : 1;
+  thumb.width = 64 * scale;
+  thumb.height = 112 * scale;
   const ctx = thumb.getContext("2d", { willReadFrequently: true })!;
   if (smooth) ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(image, 0, 0, 64, 112);
-  return ctx.getImageData(0, 0, 64, 112).data;
+  ctx.drawImage(image, 0, 0, thumb.width, thumb.height);
+  const data = ctx.getImageData(0, 0, thumb.width, thumb.height).data;
+  if (!smooth) return data;
+  const result = new Uint8ClampedArray(64 * 112 * 4);
+  for (let y = 0; y < 112; y++) {
+    for (let x = 0; x < 64; x++) {
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let dy = 0; dy < scale; dy++) {
+          const offset = ((y * scale + dy) * thumb.width + x * scale) * 4 + c;
+          for (let dx = 0; dx < scale; dx++) sum += data[offset + dx * 4]!;
+        }
+        result[(y * 64 + x) * 4 + c] = sum / (scale * scale);
+      }
+    }
+  }
+  return result;
 }
 
 export function thumbnail(canvas: HTMLCanvasElement) {
@@ -88,19 +107,27 @@ export class Buffer {
       )
         return;
       const reviewOnly = !same(pixels, sample(image));
-      if (reviewOnly && !closeForReview(sample(canvas, true), sample(image, true))) return;
-      this.sample = { reviewOnly, snapshot: { ...snapshot, image: "" }, frame, pixels, time: now };
+      let statusExcluded = false;
+      if (reviewOnly) {
+        const video = sample(canvas, true), still = sample(image, true);
+        if (!closeForReview(video, still)) {
+          if (d.platform !== "ios" || frame.width >= frame.height || !iosReviewMatch(video, still)) return;
+          statusExcluded = true;
+        }
+      }
+      this.sample = { reviewOnly, statusExcluded, snapshot: { ...snapshot, image: "" }, frame, pixels, time: now };
     } catch {
       this.sample = undefined;
     } finally {
       this.busy = false;
     }
   }
-  take(canvas: HTMLCanvasElement, frame: Schema["Display"]) {
+  take(canvas: HTMLCanvasElement, frame: Schema["Display"], y: number) {
     const cached = this.sample;
     this.clear();
     if (
       cached &&
+      (!cached.statusExcluded || y >= iosStatusRows / 112) &&
       cached.frame.stream === frame.stream &&
       cached.frame.config === frame.config &&
       frame.packet >= cached.frame.packet &&

@@ -22,6 +22,7 @@ DEVICE = DeviceInfo(serial="target", platform="ios", kind="device")
 
 @pytest.fixture
 def helper(tmp_path, monkeypatch):
+    monkeypatch.setattr(ios, "_configuration", lambda serial: None)
     program = tmp_path / "helper"
     program.write_text(
         f"#!{sys.executable}\n"
@@ -66,7 +67,7 @@ note('closed')
     )
     program.chmod(0o700)
     monkeypatch.setattr(ios, "ensure_ios_helper", lambda: program)
-    monkeypatch.setattr(ios, "_resolve", lambda device: b"phone")
+    monkeypatch.setattr(ios, "_resolve", lambda device, deadline: b"phone")
     return program
 
 
@@ -225,7 +226,7 @@ def test_multiple_usb_devices_require_unique_target_name(monkeypatch, ids, other
 
 def test_changed_identity_before_subscription(helper, monkeypatch):
     names = iter([b"phone", b"other"])
-    monkeypatch.setattr(ios, "_resolve", lambda device: next(names))
+    monkeypatch.setattr(ios, "_resolve", lambda device, deadline: next(names))
     with (
         pytest.raises(CaptureError, match="identity_mismatch"),
         open_capture(DEVICE, IosCaptureProvider(), CapturePlan(video=True)),
@@ -237,21 +238,38 @@ def test_changed_identity_before_subscription(helper, monkeypatch):
 def test_usb_reenumeration_before_subscription(helper, monkeypatch):
     from unittest.mock import Mock
 
-    resolve = Mock(side_effect=[b"phone", ios._USBUnavailable("missing"), b"phone"])
+    resolve = Mock(side_effect=[b"phone", ios._USBUnavailable("missing"), b"phone", b"phone"])
     monkeypatch.setattr(ios, "_resolve", resolve)
     with open_capture(DEVICE, IosCaptureProvider(), CapturePlan(video=True)) as cap:
         assert isinstance(cap.video().read(timeout=2), VideoConfiguration)
-    assert resolve.call_count == 3
+    assert resolve.call_count == 4
 
 
 def test_usb_confirmation_times_out_without_delivering_media(helper, monkeypatch):
     from unittest.mock import Mock
 
-    monkeypatch.setattr(ios, "time", Mock(monotonic=Mock(side_effect=[0, 4])))
+    monkeypatch.setattr(ios, "time", Mock(monotonic=Mock(side_effect=[0, 0, 0, 4])))
     monkeypatch.setattr(ios, "_resolve", Mock(side_effect=[b"phone", ios._USBUnavailable("missing")]))
     with (
-        pytest.raises(CaptureError, match="missing"),
+        pytest.raises(CaptureError, match="USB verification timed out"),
         open_capture(DEVICE, IosCaptureProvider(), CapturePlan(video=True)),
     ):
         pytest.fail("unexpected startup")
     assert helper.with_suffix(".log").read_text().splitlines() == ["v", "closed"]
+
+
+@pytest.mark.parametrize("array", [False, True])
+def test_configuration_matches_only_selected_serial(monkeypatch, array):
+    import plistlib
+
+    root = {
+        "IORegistryEntryChildren": [
+            {"USB Serial Number": "other", "kUSBCurrentConfiguration": 6},
+            {"USB Serial Number": "target", "kUSBCurrentConfiguration": 5},
+        ]
+    }
+    data = plistlib.dumps([root] if array else root)
+    monkeypatch.setattr(ios.subprocess, "check_output", lambda *args, **kw: data)
+    monkeypatch.setattr(ios.sys, "platform", "darwin")
+    assert ios._configuration("target") == 5
+    assert ios._configuration("absent") is None

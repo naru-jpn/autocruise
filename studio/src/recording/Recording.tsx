@@ -16,6 +16,7 @@ export function useRecording(
   steps: Steps | undefined,
   state: ReturnType<typeof useInspector>,
   reveal: () => void,
+  openProperties: () => void,
 ) {
   const doc = steps?.doc.base.kind === "scenario" ? steps.doc : undefined;
   if (doc && !stores.has(doc)) stores.set(doc, new Recorder(doc, steps!.changed));
@@ -117,6 +118,7 @@ export function useRecording(
   return {
     r,
     control,
+    deviceToolbar: state.visible && !!state.device && !state.session && !!steps?.model,
     start,
     stop,
     message,
@@ -125,6 +127,7 @@ export function useRecording(
       if (!r || !steps) return;
       r.focus = item.key;
       steps.mode(false);
+      openProperties();
       r.changed();
     },
   };
@@ -153,7 +156,7 @@ export function RecordButton() {
             Stop
           </Button>
         </>
-      ) : (
+      ) : ctx.deviceToolbar ? null : (
         <Button
           disabled={
             !!(r.loading || r.error || r.restore || r.busy || r.doc.saving || r.doc.conflict || !steps?.model)
