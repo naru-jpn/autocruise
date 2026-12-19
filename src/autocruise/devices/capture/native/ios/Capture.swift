@@ -61,7 +61,11 @@ enableDiscovery()
 for _ in 0..<60 {
     RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     sources = discover()
-    if !managed && !selector.isEmpty {
+    if managed {
+        // Discovery may report an unrelated iPhone before the selected one.
+        // The USB side has already checked that the name is unambiguous.
+        sources = sources.filter { $0.localizedName == selector }
+    } else if !selector.isEmpty {
         sources = sources.filter {
             $0.localizedName.localizedCaseInsensitiveContains(selector) ||
             $0.uniqueID.localizedCaseInsensitiveContains(selector)
@@ -71,7 +75,6 @@ for _ in 0..<60 {
 }
 guard sources.count == 1 else { fail(sources.isEmpty ? "source_missing" : "ambiguous_source") }
 let device = sources[0]
-if managed && device.localizedName != selector { fail("identity_mismatch") }
 if managed && args.count > 3 {
     guard let filter, !filter.isEmpty,
           device.localizedName.localizedCaseInsensitiveContains(filter) ||

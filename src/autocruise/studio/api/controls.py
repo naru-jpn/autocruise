@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from .previews import Viewer
 
 MAX_AGE = 1.5
+IOS_RECHECK_AFTER = 3.0
 Token = Annotated[str, Field(min_length=32, max_length=64)]
 Fraction = Annotated[float, Field(ge=0, lt=1, allow_inf_nan=False)]
 
@@ -120,6 +121,7 @@ class Owner:
     config: int
     sequence: int = 0
     after: float = 0
+    checked: float = field(default_factory=monotonic)
 
 
 def expired():
@@ -173,6 +175,16 @@ class Controls:
         if serial in self.leases.uncertain and not request.reviewed:
             raise unknown()
 
+    @staticmethod
+    def check_device(current, device):
+        if (
+            current.serial != device.serial
+            or current.platform != device.platform
+            or current.screen_width != device.screen_width
+            or current.screen_height != device.screen_height
+        ):
+            raise expired()
+
     def begin(self, viewer, request):
         serial = viewer.grant.serial
         device = viewer.device
@@ -186,13 +198,7 @@ class Controls:
                     current = client.resolve_device(serial)
             except (HTTPException, ReinError, ValueError) as exc:
                 raise expired() from exc
-            if (
-                current.serial != serial
-                or current.platform != device.platform
-                or current.screen_width != device.screen_width
-                or current.screen_height != device.screen_height
-            ):
-                raise expired()
+            self.check_device(current, device)
         with self.leases.condition:
             self.check_begin(viewer, request)
             self.leases.uncertain.discard(serial)
@@ -232,6 +238,18 @@ class Controls:
                 owner.after = monotonic()
                 through = viewer.frames.packet
             try:
+                # Video may outlive the usbmux connection. After an idle period
+                # allow only a read to reconnect, never a repeated gesture.
+                if device.platform == "ios" and monotonic() - owner.checked >= IOS_RECHECK_AFTER:
+                    try:
+                        self.check_device(client.resolve_device(serial), device)
+                    except (HTTPException, ReinError, ValueError) as exc:
+                        raise expired() from exc
+                    with self.leases.condition:
+                        if self.find(command.control) is not owner or not self.current(viewer):
+                            raise expired()
+                        viewer.frames.check(command.frame, device)
+                        through = viewer.frames.packet
                 if command.recording is not None:
                     draft = command.recording.draft
                     if not draft or not any(item.reason == "unknown" for item in draft.pending):
@@ -250,6 +268,7 @@ class Controls:
                 if viewer.library is not None:
                     client=viewer.library
                 client.send_gesture(serial, start, end, duration)
+                owner.checked = monotonic()
                 return through
             except Problem:
                 raise

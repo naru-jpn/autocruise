@@ -78,16 +78,19 @@ path before treating silence as evidence that an action muted playback.
 ## iOS USB capture on macOS
 
 Use `provider = IosCaptureProvider()` from `autocruise.devices.capture`
-with the example above. Connect one trusted physical iOS device over USB.
+with the example above. Connect the target iOS device over USB and trust the Mac.
 Install Xcode Command Line Tools and the libimobiledevice utilities
 (`idevice_id` and `ideviceinfo`). The host process needs macOS camera
 permission to access the muxed screen source. The helper selects an
 external iOS screen and takes app audio from the same input. It never
 selects a microphone or webcam.
 
-The provider checks the selected serial against the USB list, then matches
-the device name exactly against a single available iOS screen. An ambiguous
-selection fails before starting capture. The Swift source ships in the
+Multiple iPhones can stay connected. The provider checks the selected serial
+against the USB list, then matches its name exactly to one available iOS
+screen. The selected name must be unique among USB devices. The provider
+checks again after discovery and before delivering media. If names collide
+or cannot be read, give the phones distinct names and check USB access.
+An optional filter can narrow the selection but cannot redirect capture. The Swift source ships in the
 wheel and compiles on first use under `~/.cache/autocruise`. The existing
 CLI audio recorder shares this helper in audio-only mode and keeps its
 optional name or ID filter. It does not require libimobiledevice.

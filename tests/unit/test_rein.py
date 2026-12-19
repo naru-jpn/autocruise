@@ -267,3 +267,27 @@ def test_setup_uses_public_app_routes_and_reports_errors():
         "/devices/sim/apps/example/activate",
         "/devices/sim/open-url",
     ]
+
+
+@pytest.mark.parametrize("platform,transport", [("ios", True), ("ios", False), ("android", True)])
+def test_observation_recovers_only_ios_agent_read_disconnect(platform, transport):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if len(requests) == 1:
+            msg = 'agent: GET /screenshot: Get "http://agent/screenshot": EOF' if transport else "bad frame"
+            return httpx.Response(500, json={"error": {"code": "internal", "message": msg}})
+        return httpx.Response(200, json={"fresh": True, "value": {"elements": []}})
+
+    device = DeviceInfo(serial="phone", platform=platform)
+    with _mock_client(handler) as client:
+        if platform == "ios" and transport:
+            client.observe(device, 1, fresh=True)
+            assert len(requests) == 2
+            assert requests[0].url == requests[1].url
+            assert all(r.method == "GET" and r.url.params.get_list("fresh") == ["1"] for r in requests)
+        else:
+            with pytest.raises(ReinError):
+                client.observe(device, 1, fresh=True)
+            assert len(requests) == 1

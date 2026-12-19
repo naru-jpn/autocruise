@@ -347,7 +347,18 @@ class ReinClient:
 
         if hierarchy:
             params.append(("include", "hierarchy"))
-        val = self._read(device.serial, "observe", params, fresh) or {}
+        try:
+            val = self._read(device.serial, "observe", params.copy(), fresh) or {}
+        except ReinError as exc:
+            # Tearing down a USB preview can drop the agent connection midway
+            # through a snapshot. Fetch a whole new observation, never an input.
+            if device.platform != "ios" or exc.code != "internal" or not (
+                "usbmux:" in exc.message
+                or (exc.message.startswith("agent: GET /") and ': Get "http://agent/' in exc.message)
+            ):
+                raise
+            time.sleep(0.5)
+            val = self._read(device.serial, "observe", params, fresh) or {}
         try:
             elements = _parse_elements(val.get("elements") or [])
             structure = None

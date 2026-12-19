@@ -229,6 +229,8 @@ Debug or Step at that device.
 **Snapshot** follows the device through periodic observations. Choose
 **Start live** for smooth, read-only video on a local USB device. This
 requires H.264 decoding via WebCodecs and the [USB prerequisites](capture.md).
+With multiple USB iPhones, give each a distinct device name. Studio uses the
+selected serial to identify the phone and its exact name to find its video input.
 For Android, run `autocruise setup --device` once and restart Studio.
 To use a separate copy, pass `--scrcpy-server /path/to/scrcpy-server-v4.0`.
 If Studio falls back to snapshots, check `autocruise doctor` and confirm

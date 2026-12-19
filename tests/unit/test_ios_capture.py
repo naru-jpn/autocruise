@@ -135,11 +135,11 @@ def test_invalid_records(record):
         ios._read_record(BytesIO(record))
 
 
-@pytest.mark.parametrize("ids", [b"other\n", b"target\nother\n", b""])
+@pytest.mark.parametrize("ids", [b"other\n", b"target\ntarget\n", b""])
 def test_identity_must_be_unique(monkeypatch, ids):
     monkeypatch.setattr(ios.sys, "platform", "darwin")
     monkeypatch.setattr(ios.subprocess, "check_output", lambda *args, **kwargs: ids)
-    with pytest.raises(CaptureError, match="only the selected"):
+    with pytest.raises(CaptureError, match="missing|duplicated"):
         ios._resolve(DEVICE)
 
 
@@ -200,3 +200,58 @@ assert input() == 'custom phone'""",
         open_capture(DEVICE, IosCaptureProvider(device_filter="bad\nv+"), CapturePlan(video=True)),
     ):
         pytest.fail()
+
+
+@pytest.mark.parametrize("ids", [b"other\ntarget\n", b"target\nother\n"])
+@pytest.mark.parametrize("other", ["Phone Air", "Café", "Cafe\u0301", ""])
+def test_multiple_usb_devices_require_unique_target_name(monkeypatch, ids, other):
+    monkeypatch.setattr(ios.sys, "platform", "darwin")
+
+    def query(args, **kwargs):
+        if args == ("idevice_id", "-l"):
+            return ids
+        if args == ("ideviceinfo", "-u", "target", "-k", "DeviceName"):
+            return "Café\n".encode()
+        assert args == ("ideviceinfo", "-s", "-u", "other", "-k", "DeviceName")
+        return (other + "\n").encode()
+
+    monkeypatch.setattr(ios.subprocess, "check_output", query)
+    if other == "Phone Air":
+        assert ios._resolve(DEVICE) == "Café".encode()
+    else:
+        with pytest.raises(CaptureError):
+            ios._resolve(DEVICE)
+
+
+def test_changed_identity_before_subscription(helper, monkeypatch):
+    names = iter([b"phone", b"other"])
+    monkeypatch.setattr(ios, "_resolve", lambda device: next(names))
+    with (
+        pytest.raises(CaptureError, match="identity_mismatch"),
+        open_capture(DEVICE, IosCaptureProvider(), CapturePlan(video=True)),
+    ):
+        pytest.fail("unexpected startup")
+    assert helper.with_suffix(".log").read_text().splitlines() == ["v", "closed"]
+
+
+def test_usb_reenumeration_before_subscription(helper, monkeypatch):
+    from unittest.mock import Mock
+
+    resolve = Mock(side_effect=[b"phone", ios._USBUnavailable("missing"), b"phone"])
+    monkeypatch.setattr(ios, "_resolve", resolve)
+    with open_capture(DEVICE, IosCaptureProvider(), CapturePlan(video=True)) as cap:
+        assert isinstance(cap.video().read(timeout=2), VideoConfiguration)
+    assert resolve.call_count == 3
+
+
+def test_usb_confirmation_times_out_without_delivering_media(helper, monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(ios, "time", Mock(monotonic=Mock(side_effect=[0, 4])))
+    monkeypatch.setattr(ios, "_resolve", Mock(side_effect=[b"phone", ios._USBUnavailable("missing")]))
+    with (
+        pytest.raises(CaptureError, match="missing"),
+        open_capture(DEVICE, IosCaptureProvider(), CapturePlan(video=True)),
+    ):
+        pytest.fail("unexpected startup")
+    assert helper.with_suffix(".log").read_text().splitlines() == ["v", "closed"]

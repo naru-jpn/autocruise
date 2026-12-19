@@ -234,3 +234,32 @@ def test_recording_writes_before_input_and_rejects_stale_writer(active, tmp_path
     assert error.value.status == 409
     assert rein.send_gesture.call_count == 1
     assert not controls.leases.inputs
+
+
+@pytest.mark.parametrize("change", ["same", "lost", "stale", "handoff", "rotation"])
+def test_idle_ios_input_rechecks_before_dispatch(active, change):
+    controls, v, cmd, rein = active
+    controls.owners[DEVICE.serial].checked -= 10
+
+    def probe(serial):
+        if change == "lost":
+            raise ReinError("disconnected", code="not_found")
+        if change == "stale":
+            v.frames.recent.clear()
+        if change == "handoff":
+            controls.release(v)
+        if change == "rotation":
+            return DEVICE.model_copy(update={"screen_width": 844})
+        return DEVICE
+
+    rein.resolve_device.side_effect = probe
+    if change == "same":
+        controls.send(cmd)
+        rein.send_gesture.assert_called_once()
+    else:
+        with pytest.raises(Problem) as error:
+            controls.send(cmd)
+        assert error.value.detail.code in ("control_expired", "stale_frame")
+        rein.send_gesture.assert_not_called()
+    assert rein.resolve_device.call_count == 2
+    assert not controls.leases.inputs and not controls.leases.uncertain

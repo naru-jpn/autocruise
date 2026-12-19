@@ -1,10 +1,12 @@
-"""USB capture from a single trusted iOS device on macOS."""
+"""USB capture from a selected trusted iOS device on macOS."""
 
 import hashlib
 import os
 import platform
 import subprocess
 import sys
+import time
+import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
@@ -43,6 +45,10 @@ def ensure_ios_helper(*, cache_dir: Path | None = None) -> Path:
         ) from exc
 
 
+class _USBUnavailable(CaptureError):
+    """The selected phone may be re-enumerating as CMIO opens the source."""
+
+
 def _resolve(device: DeviceInfo) -> bytes:
     if (
         sys.platform != "darwin"
@@ -55,15 +61,50 @@ def _resolve(device: DeviceInfo) -> bytes:
     def query(*args: str) -> bytes:
         try:
             return subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=5)
-        except (OSError, subprocess.SubprocessError):
-            raise CaptureError("Check libimobiledevice, USB connection and device trust") from None
+        except subprocess.SubprocessError:
+            raise _USBUnavailable("Check libimobiledevice, USB connection and device trust") from None
+        except OSError:
+            raise CaptureError("Check libimobiledevice installation") from None
 
-    if query("idevice_id", "-l").splitlines() != [device.serial.encode()]:
-        raise CaptureError("Connect only the selected USB iOS device")
-    name = query("ideviceinfo", "-u", device.serial, "-k", "DeviceName").removesuffix(b"\n")
-    if not name.strip() or any(c < 32 for c in name):
-        raise CaptureError("Invalid iOS device name")
-    return name
+    serial = device.serial.encode()
+    attached = query("idevice_id", "-l").splitlines()
+    if serial not in attached:
+        raise _USBUnavailable("Selected USB iOS device missing")
+    if attached.count(serial) != 1:
+        raise CaptureError("Selected USB iOS device duplicated")
+
+    def name_for(identifier: bytes) -> str:
+        # Simple mode avoids initiating a pairing handshake on other devices.
+        flags = () if identifier == serial else ("-s",)
+        try:
+            raw = query("ideviceinfo", *flags, "-u", identifier.decode("ascii"), "-k", "DeviceName")
+            name = raw.removesuffix(b"\n").decode()
+        except UnicodeError:
+            raise CaptureError("Invalid iOS device identity") from None
+        if not name.strip() or any(ord(c) < 32 for c in name):
+            raise CaptureError("Invalid iOS device name")
+        # Swift compares strings by Unicode canonical equivalence.
+        return unicodedata.normalize("NFC", name)
+
+    name = name_for(serial)
+    if any(name_for(other) == name for other in attached if other != serial):
+        raise CaptureError("Give the selected iOS device a unique name")
+    return name.encode()
+
+
+def _confirm_usb(device: DeviceInfo, name: bytes) -> None:
+    # Opening a muxed source can temporarily remove the phone from usbmux.
+    # Only retry an unavailable read. A changed or ambiguous identity is final.
+    deadline = time.monotonic() + 3
+    while True:
+        try:
+            if _resolve(device) != name:
+                raise CaptureError("identity_mismatch")
+            return
+        except _USBUnavailable:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.2)
 
 
 def _read_record(pipe: BinaryIO) -> str | AudioChunk | VideoConfiguration | VideoPacket:
@@ -240,6 +281,9 @@ class IosCaptureProvider:
                 try:
                     identity = name + b"\n" + selector if selector else name
                     session.command(identity, "ready", timeout=12)
+                    # Discovery can outlive a USB change. Verify again before
+                    # any subscriber can receive audio or video.
+                    _confirm_usb(device, name)
                 except CaptureError as exc:
                     if attempt == 0 and str(exc) == "source_missing":
                         continue
