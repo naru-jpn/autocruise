@@ -18,6 +18,8 @@ import httpx
 from . import busy, executable, installed, lock, root, scrcpy
 
 WEIGH_REV = "169938ec10028b7bdb04a26ad68069854f31f38d"
+# Only set this after the release wheel has been verified against PyPI.
+WEIGH_WHEEL: str | None = None
 REIN_REV = "c47db83e6615f8c989cca9e198f865c228f89f0e"
 # Populate these from verified, signed release artifacts before enabling remote installs.
 REIN_VERSION = "dev"
@@ -52,6 +54,8 @@ def get_archive(source, tmp):
         matches = [line.split()[0] for line in lines if len(line.split()) == 2 and line.split()[1] == name]
         if len(matches) != 1:
             raise ValueError(f"Missing or ambiguous checksum for {name}")
+        if REIN_VERSION != "dev" and name not in REIN_SHA256:
+            raise ValueError(f"Missing release checksum for {name}")
         expected = REIN_SHA256.get(name, matches[0])
     else:
         if REIN_VERSION == "dev" or name not in REIN_SHA256:
@@ -99,6 +103,17 @@ def install_rein(folder, source):
     return {"version": REIN_VERSION, "revision": REIN_REV}
 
 
+def weigh_requirement():
+    if WEIGH_WHEEL is None:
+        return f"weigh @ git+https://github.com/naru-jpn/weigh.git@{WEIGH_REV}"
+    url, _, digest = WEIGH_WHEEL.partition("#sha256=")
+    if not url.startswith("https://files.pythonhosted.org/packages/") or not url.endswith(".whl"):
+        raise ValueError("Expected the published weigh wheel on PyPI.")
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise ValueError("Missing or invalid weigh wheel checksum.")
+    return f"weigh @ {WEIGH_WHEEL}"
+
+
 def install_weigh(folder, model):
     if sys.platform != "darwin" or platform.machine() != "arm64":
         raise ValueError("Local weigh requires Apple Silicon. Use an external provider on this host.")
@@ -112,7 +127,7 @@ def install_weigh(folder, model):
         "install",
         "--python",
         folder / "bin/python",
-        f"weigh @ git+https://github.com/naru-jpn/weigh.git@{WEIGH_REV}",
+        weigh_requirement(),
         cwd=folder,
     )
     binary = folder / "bin/weigh"
@@ -143,7 +158,11 @@ def change(tool, *, archive=None, model=None, remove=False, update=False):
             return "not installed"
         if not remove and old and not update and not archive and executable(tool, old).is_file():
             revision = WEIGH_REV if tool == "weigh" else REIN_REV
-            if old["revision"] == revision and old.get("model") == model:
+            if (
+                old["revision"] == revision
+                and old.get("model") == model
+                and (tool != "rein" or old.get("version") == REIN_VERSION)
+            ):
                 if tool == "rein" and scrcpy.ensure_server(root() / old["dir"]):
                     return "installed Android live video support"
                 return "already installed"

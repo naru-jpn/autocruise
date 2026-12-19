@@ -25,6 +25,8 @@ pytestmark = pytest.mark.skipif(os.name != "posix", reason="Managed tools use pr
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(install, "REIN_VERSION", "dev")
+    monkeypatch.setattr(install, "REIN_SHA256", {})
     monkeypatch.setenv("AUTOCRUISE_TOOLS_HOME", str(tmp_path / "tools"))
     monkeypatch.delenv("AUTOCRUISE_AUTOSTART", raising=False)
     monkeypatch.delenv("REIN_URL", raising=False)
@@ -257,3 +259,45 @@ def test_macos_setup_explains_signing_without_running_it(monkeypatch, capsys):
     assert "autocruise rein setup ios --team ABCDE12345" in output
     assert "Simulator only: autocruise rein setup ios" in output
     assert "autocruise rein doctor ios" in output
+
+
+def test_release_archive_requires_pinned_digest(tmp_path, monkeypatch):
+    monkeypatch.setattr(install, "REIN_VERSION", "0.1.0")
+    path = archive(tmp_path)
+    with pytest.raises(ValueError, match="Missing release checksum"):
+        install.get_archive(path, tmp_path)
+    monkeypatch.setattr(install, "REIN_SHA256", {path.name: "0" * 64})
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        install.get_archive(path, tmp_path)
+
+
+def test_release_download_replaces_same_commit_dev_build(tmp_path, monkeypatch):
+    install.change("rein", archive=archive(tmp_path))
+    monkeypatch.setattr(install, "REIN_VERSION", "0.1.0")
+    path = archive(tmp_path)
+    data = path.read_bytes()
+    monkeypatch.setattr(install, "REIN_SHA256", {path.name: hashlib.sha256(data).hexdigest()})
+
+    @contextmanager
+    def download(method, url, **kwargs):
+        if url == scrcpy.URL:
+            with fake_download(method, url, **kwargs) as response:
+                yield response
+            return
+        assert url == f"https://github.com/naru-jpn/rein/releases/download/v0.1.0/{path.name}"
+        yield httpx.Response(200, request=httpx.Request(method, url), content=data)
+
+    monkeypatch.setattr(httpx, "stream", download)
+    assert install.change("rein") == "installed"
+    assert installed("rein")["version"] == "0.1.0"
+
+
+def test_weigh_pypi_wheel_requires_hash_and_official_host(monkeypatch):
+    url = "https://files.pythonhosted.org/packages/ab/cd/weigh-0.1.0-py3-none-any.whl"
+    pinned = url + "#sha256=" + "a" * 64
+    monkeypatch.setattr(install, "WEIGH_WHEEL", pinned)
+    assert install.weigh_requirement() == "weigh @ " + pinned
+    for invalid in (url, pinned[:-1], pinned.replace("files.pythonhosted.org", "example.org")):
+        monkeypatch.setattr(install, "WEIGH_WHEEL", invalid)
+        with pytest.raises(ValueError):
+            install.weigh_requirement()
