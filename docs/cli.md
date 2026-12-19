@@ -20,7 +20,7 @@ Run `autocruise setup` to choose tools or `autocruise uninstall` to remove them.
 
 ## Try Library
 
-Install the `studio` extra and run `autocruise demo`. The command starts
+Run `autocruise demo`. The command starts
 Workbench on port 7300 with a local, simulated bookshelf. Use `--port` to
 choose another port. The project lives at `~/.autocruise/library`.
 Reopening the demo keeps edits. Each replay starts with an empty reading list.
@@ -48,7 +48,7 @@ autocruise studio
 directory and a local `.gitignore`. Add a scenario before running tests. See the
 [scenario reference](scenario-spec.md) for the file formats.
 
-Studio uses the `studio` extra and listens on `127.0.0.1:7300` by default.
+Studio listens on `127.0.0.1:7300` by default.
 Open [Workbench](http://127.0.0.1:7300/) or the [legacy UI](http://127.0.0.1:7300/legacy).
 Use `--host` and `--port` to change the local address. Studio accepts loopback connections only. The options `--scenarios-dir`,
 `--runs-dir` and `--weigh-dir` override workspace paths.

@@ -51,3 +51,12 @@ platforms. For packaging changes, build and inspect the distributions.
 uv build
 python3 .github/scripts/check_dist.py
 ```
+
+## Publishing
+
+Maintainers run **Publish** on `main` after CI passes. Enter the exact
+version from `pyproject.toml` and the reviewed 40-character commit SHA.
+The workflow checks the package, publishes via the `pypi` environment
+using PyPI Trusted Publishing, then attaches the same files to the
+GitHub release. No token is stored in this repository. If only the
+GitHub step fails, rerun failed jobs to avoid uploading to PyPI twice.

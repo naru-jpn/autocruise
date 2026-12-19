@@ -14,11 +14,11 @@ Use [uv](https://docs.astral.sh/uv/) and Git to install the CLI and Studio
 directly from GitHub. You can run `autocruise` from any directory.
 
 ```sh
-uv tool install --python 3.12 'autocruise[studio] @ git+https://github.com/naru-jpn/autocruise.git'
+uv tool install --python 3.12 'autocruise @ git+https://github.com/naru-jpn/autocruise.git'
 autocruise --version
 ```
 
-For the CLI alone, omit `[studio]`. The demo below requires Studio.
+Studio and Library are included. Device automation and local AI are optional.
 To work on autocruise itself, see the [contributing guide](CONTRIBUTING.md).
 
 ### Uninstall

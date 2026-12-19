@@ -40,6 +40,6 @@ jobs:
           wheel=$(realpath dist/*.whl)
           uv venv "$RUNNER_TEMP/studio"
           python="$RUNNER_TEMP/studio/bin/python"
-          uv pip install --python "$python" "${wheel}[studio]" pytest
+          uv pip install --python "$python" "$wheel" pytest
           cd "$RUNNER_TEMP"
           "$python" -I -m pytest -q -o pythonpath= "$GITHUB_WORKSPACE/tests/integration/test_studio_bundle.py"

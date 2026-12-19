@@ -163,9 +163,9 @@ Unit tests exercise individual decisions and checks. Integration tests compare
 CLI and Studio results with a simulated device. The end-to-end CLI test starts
 a subprocess and creates and lints a project without device access.
 
-The base install supports deterministic replay. The `studio` extra adds FastAPI
-and Uvicorn. The `openai` extra adds the SDK for OpenAI-compatible endpoints,
-including Gemini. Anthropic uses HTTP directly. Use `all` for both extras.
+The base install includes deterministic replay, Studio and Library.
+The `openai` extra adds the SDK for OpenAI-compatible endpoints,
+including Gemini. Anthropic uses HTTP directly.
 Use `dev` for development and tests.
 
 ## Distribution

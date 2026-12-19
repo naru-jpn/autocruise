@@ -9,7 +9,7 @@ React frontend, use Node.js 22.12 or newer and npm.
 From the repository root, start the Python API in one terminal.
 
 ```sh
-uv run --extra studio autocruise studio
+uv run autocruise studio
 ```
 
 In a second terminal, install the locked dependencies and start Vite.

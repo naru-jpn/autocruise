@@ -14,9 +14,8 @@ dependencies you need from the repository root.
 
 | Command | Includes |
 | --- | --- |
-| `uv sync --locked` | CLI, scenario tools and device replay |
-| `uv sync --locked --extra studio` | CLI, Library and the prebuilt Studio UI |
-| `uv sync --locked --extra openai` | CLI and the OpenAI SDK |
+| `uv sync --locked` | CLI, device replay, Library and the prebuilt Studio UI |
+| `uv sync --locked --extra openai` | All standard features and the OpenAI SDK |
 | `uv sync --locked --extra all` | CLI, Studio and the OpenAI SDK |
 
 If you use a checkout on macOS or Linux, run `source .venv/bin/activate`

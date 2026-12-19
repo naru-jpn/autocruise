@@ -2,7 +2,7 @@
 name = "autocruise"
 version = "0.1.0"
 description = "Mobile automation for humans and AI agents on iOS and Android"
-readme = "README.md"
+readme = "PYPI.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
@@ -17,17 +17,26 @@ dependencies = [
     "httpx>=0.27",
     "pydantic>=2.7",
     "ruamel-yaml>=0.18,<0.20",
+    "pillow>=11",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
 openai = ["openai>=1.50"]
-studio = ["pillow>=11", "fastapi>=0.115", "uvicorn>=0.30"]
-all = ["autocruise[studio,openai]"]
+studio = []  # Existing installation commands still work.
+all = ["autocruise[openai]"]
 dev = [
     "autocruise[all]",
     "ruff>=0.11",
     "pytest>=8",
 ]
+
+[project.urls]
+Homepage = "https://github.com/naru-jpn/autocruise"
+Documentation = "https://github.com/naru-jpn/autocruise/tree/main/docs"
+Issues = "https://github.com/naru-jpn/autocruise/issues"
+Releases = "https://github.com/naru-jpn/autocruise/releases"
 
 [project.scripts]
 autocruise = "autocruise.cli:main"
@@ -38,7 +47,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "/src/autocruise", "/tests", "/docs", "/uv.lock", "/README.md", "/LICENSE", "/CONTRIBUTING.md",
+    "/src/autocruise", "/tests", "/docs", "/uv.lock", "/README.md", "/PYPI.md", "/LICENSE", "/CONTRIBUTING.md",
     "/studio/src", "/studio/tests", "/studio/tools/*.mjs", "/studio/tools/api/*.mjs",
     "/studio/tools/api/*.json", "/studio/*.json", "/studio/*.ts", "/studio/*.html", "/studio/README.md",
 ]

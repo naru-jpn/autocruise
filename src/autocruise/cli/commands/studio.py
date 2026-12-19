@@ -81,7 +81,7 @@ def _cmd_ui(args: argparse.Namespace) -> int:
         from autocruise.studio import StudioSettings, create_app
     except ImportError:
         print(
-            "Studio requires the [studio] extra. See https://github.com/naru-jpn/autocruise#installation",
+            "Studio could not load. Check the installation. See https://github.com/naru-jpn/autocruise#installation",
             file=sys.stderr,
         )
         return 1

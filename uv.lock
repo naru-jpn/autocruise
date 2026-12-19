@@ -38,48 +38,40 @@ name = "autocruise"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "fastapi" },
     { name = "httpx" },
+    { name = "pillow" },
     { name = "pydantic" },
     { name = "ruamel-yaml" },
+    { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
 all = [
-    { name = "fastapi" },
     { name = "openai" },
-    { name = "pillow" },
-    { name = "uvicorn" },
 ]
 dev = [
-    { name = "fastapi" },
     { name = "openai" },
-    { name = "pillow" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "uvicorn" },
 ]
 openai = [
     { name = "openai" },
-]
-studio = [
-    { name = "fastapi" },
-    { name = "pillow" },
-    { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "autocruise", extras = ["all"], marker = "extra == 'dev'" },
-    { name = "autocruise", extras = ["studio", "openai"], marker = "extra == 'all'" },
-    { name = "fastapi", marker = "extra == 'studio'", specifier = ">=0.115" },
+    { name = "autocruise", extras = ["openai"], marker = "extra == 'all'" },
+    { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "openai", marker = "extra == 'openai'", specifier = ">=1.50" },
-    { name = "pillow", marker = "extra == 'studio'", specifier = ">=11" },
+    { name = "pillow", specifier = ">=11" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "ruamel-yaml", specifier = ">=0.18,<0.20" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.11" },
-    { name = "uvicorn", marker = "extra == 'studio'", specifier = ">=0.30" },
+    { name = "uvicorn", specifier = ">=0.30" },
 ]
 provides-extras = ["openai", "studio", "all", "dev"]
 
