@@ -245,7 +245,7 @@ def resolve_step(
         loc = sc_step.locator.target()
         hits = loc.matches(obs.elements)
         if not hits:
-            return None, StopExecution(Category.INTERACTION, "target_missing", "element_not_found(locator)")
+            return None, StopExecution(Category.INTERACTION, "target_missing", loc.missing(obs.elements))
         if len(hits) > 1:
             return None, StopExecution(
                 Category.INTERACTION,

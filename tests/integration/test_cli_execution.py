@@ -193,3 +193,27 @@ def test_missing_provider_credentials(project, capsys, monkeypatch):
     assert main(["explore", "Open", "--mode", "remote", "--provider", "gemini", "--model", "demo"]) == 1
     assert "GEMINI_API_KEY" in capsys.readouterr().err
     runner.ReinClient.assert_not_called()
+
+
+def test_missing_target_suggests_only_unique_matches(project, capsys):
+    project.observe.side_effect = None
+    screen = Observation(
+        step=1,
+        elements=[
+            Element(index=0, role="tap", text="バッテリー 100%", selector='text="バッテリー"'),
+        ],
+    )
+    project.observe.return_value = screen
+    Path("cases/battery.yaml").write_text("name: Battery\nsteps:\n  - tap: { text: バッテリー }\n")
+    args = ["run", "cases/battery.yaml", "--step-wait", "0"]
+    assert main(args) == 1
+    text = capsys.readouterr().out
+    assert "selector: 'text=\"バッテリー\"'" in text and "contains:" in text
+    assert "100%" not in text
+    screen.elements.append(Element(index=1, role="tap", text="バッテリー private"))
+    assert main([*args, "--json"]) == 1
+    failure = json.loads(capsys.readouterr().out)["results"][0]["failure"]
+    assert failure["code"] == "target_missing"
+    assert "selector:" in failure["message"] and "contains:" not in failure["message"]
+    assert "private" not in failure["message"]
+    project.act.assert_not_called()

@@ -103,9 +103,9 @@ def _prepare(args, target, variables):
     retries = next(
         v for v in (args.retries, suite.retries if suite else None, runner.project.retries) if v is not None
     )
-    traces=args.trace_dir
+    traces = args.trace_dir
     if traces is None and runner.project.demo:
-        traces=Path(runner.project.runs_dir)
+        traces = Path(runner.project.runs_dir)
     request = RunRequest(target.source, target.name, variables, traces, retries)
     return runner, request
 
@@ -151,7 +151,7 @@ def execute(args):
             output.info(f"  Device  {session.device.model or session.device.serial}\n")
             for _, request in group:
                 result = runner.run(request, session, on_event=observe, on_retry=output.retry)
-                output.add(request.name, result, request.source)
+                output.add(request.name, result)
                 if result.triage:
                     tri = result.triage
                     output.triage[result.run_id] = tri

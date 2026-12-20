@@ -126,7 +126,9 @@ An action locator combines all supplied fields. `id`, `text`, `role` and
 displayed text. A missing ID never falls back to another field. Multiple
 matches for a tap or typing target fail. Use `index: 0` for the first match
 in top-to-bottom, left-to-right order. Prefer a more specific locator when
-possible. Presence checks only require one match.
+possible. When exact text is missing, the failure message may suggest
+a selector or substring that matches one enabled element uniquely. Review it
+in Inspector. Suggestions never change the scenario or trigger a tap. Presence checks only require one match.
 
 ```yaml
 name: Choose the first result
