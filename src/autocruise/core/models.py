@@ -71,6 +71,10 @@ class DeviceInfo(BaseModel):
     screen_height: float = 0.0
     screen_scale: float = 1.0
 
+    @property
+    def connected(self) -> bool:
+        return self.state.lower() in ("device", "booted", "connected", "ready", "")
+
 
 class AudioMetrics(BaseModel):
     """Per-step lightweight audio telemetry (Layer 1) with optional clip reference (Layer 2)."""

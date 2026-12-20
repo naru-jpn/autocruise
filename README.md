@@ -81,6 +81,7 @@ passed.
 
 Run `autocruise setup --device` to install [rein](https://github.com/naru-jpn/rein)
 and Android live video support. You can also [use an existing rein server](docs/tools.md#device-automation).
+Run [`autocruise doctor --devices`](docs/tools.md#check-device-readiness) to check connected devices and host prerequisites.
 Managed tools start on demand. No separate Homebrew installation is required.
 
 For a physical iPhone, [set up the iOS agent in Studio](docs/tools.md#physical-iphone) or use the CLI.

@@ -321,3 +321,12 @@ def test_explicit_save_anyway_preserves_conflict_and_manifest_checks(client, tmp
     url = BASE + "/documents/autocruise.toml"
     assert client.put(url, json=bad, headers={"If-Match": client.get(url).headers["etag"]}).status_code == 422
     assert "Example" in config.read_text()
+
+
+def test_legacy_diagnostic_points_to_action(client):
+    source = "name: Old\nsteps:\n  - action: tap\n    locator: {id: save}\n"
+    result = client.post(BASE + "/documents/validate", json={"path": PATH, "source": source}).json()
+    (issue,) = result["diagnostics"]
+    assert issue["code"] == "legacy.step"
+    assert issue["field"] == ["steps", 0, "action"] and issue["line"] == 3
+    assert "docs/migration.md" in issue["message"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from importlib.metadata import version
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -52,7 +53,7 @@ def create_app(settings: StudioSettings) -> FastAPI:
                 if active and active.worker:
                     active.worker.join()
 
-    app = FastAPI(title="autocruise Studio", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="autocruise Studio", version=version("autocruise"), lifespan=lifespan)
     settings.scenarios_dir.mkdir(parents=True, exist_ok=True)
     settings.runs_dir.mkdir(parents=True, exist_ok=True)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from typing import Annotated, Literal
@@ -50,6 +51,42 @@ class Target(Strict):
         if self.text and self.contains:
             raise ValueError("Choose text or contains.")
         return self
+
+    def describe(self):
+        def render(value):
+            if (
+                isinstance(value, str)
+                and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", value)
+                and value.lower() not in {"true", "false", "null"}
+            ):
+                return value
+            if isinstance(value, str) and value.isprintable():
+                return "'" + value.replace("'", "''") + "'"
+            return json.dumps(value, ensure_ascii=False)
+
+        return ", ".join(
+            f"{key}: {render(value)}" for key, value in self.model_dump(exclude_none=True).items()
+        )
+
+    def missing(self, elements):
+        """Suggest only unique alternatives derived from the authored label.
+        Never copy other screen content into diagnostics or change the actual target.
+        """
+        message = f"No matching element found ({self.describe()})."
+        if self.text and not (self.id or self.selector or self.index is not None):
+            filters = {"role": self.role} if self.role else {}
+            candidates = [
+                Target(selector="text=" + json.dumps(self.text, ensure_ascii=False), **filters),
+                Target(contains=self.text, **filters),
+            ]
+            suggestions = []
+            for candidate in candidates:
+                hits = candidate.matches(elements)
+                if len(hits) == 1 and not hits[0].disabled:
+                    suggestions.append("{ " + candidate.describe() + " }")
+            if suggestions:
+                return message + " Review in Inspector before using " + " or ".join(suggestions) + "."
+        return message + " Check the screen and locator in Studio Inspector."
 
     @staticmethod
     def position(e):
@@ -157,12 +194,19 @@ class Condition(Strict):
             )
             return ok, None if ok else ", ".join(issues)
         if self.app:
-            ok = self.app == obs.current_app
+            if self.app != obs.current_app:
+                return (
+                    False,
+                    f"Expected app {self.app!r} in the foreground. Check the app and its launch state.",
+                )
         elif self.min_elements:
-            ok = len(obs.elements) >= self.min_elements
-        else:
-            ok = bool((self.visible or self.hidden).matches(obs.elements)) == bool(self.visible)
-        return ok, None if ok else f"Unmet condition {self.model_dump(exclude_none=True, by_alias=True)}"
+            if len(obs.elements) < self.min_elements:
+                return False, f"Expected at least {self.min_elements} elements, found {len(obs.elements)}."
+        elif self.visible and not self.visible.matches(obs.elements):
+            return False, self.visible.missing(obs.elements)
+        elif self.hidden and self.hidden.matches(obs.elements):
+            return False, f"An element expected to disappear is still present ({self.hidden.describe()})."
+        return True, None
 
 
 class Timed(Strict):

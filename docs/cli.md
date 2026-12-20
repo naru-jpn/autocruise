@@ -39,13 +39,17 @@ The demo never needs a connected device, rein or an AI provider.
 ## Create a project
 
 ```sh
-autocruise init e2e --name sample --app com.example.tasks
+autocruise init e2e --name sample --app com.example.tasks --example
 cd e2e
 autocruise studio
 ```
 
 `init` defaults to the `e2e` directory. It creates a manifest, a `scenarios/`
-directory and a local `.gitignore`. Add a scenario before running tests. See the
+directory and a local `.gitignore`. With `--example`, it adds `01-smoke.yaml`
+without overwriting an existing file. The example checks the configured app
+and waits for at least one screen element. Without an app ID, open the app
+manually first. Replace the element count with an expectation specific to
+your screen. Omit `--example` for an empty project. See the
 [scenario reference](scenario-spec.md) for the file formats.
 
 Studio listens on `127.0.0.1:7300` by default.
@@ -60,6 +64,16 @@ autocruise run scenarios/login.yaml --var USER=alice
 autocruise run scenarios/checkout/ --profile staging
 autocruise run suites/smoke.yaml --recovery none --ai-assert off
 ```
+
+Preview the plan with `autocruise run suites/smoke.yaml --dry-run`. This
+resolves profiles, variables, flows, setup actions, timeouts and handlers.
+It checks required environment variables and credentials locally. It never
+opens a device session or calls an AI provider. Screen-dependent checks
+such as target visibility still require a real run.
+
+Use `--dry-run --json` for a machine-readable plan with `status: planned`.
+The plan omits typed values, secret values and deep-link URLs. Exit code 0
+means preparation succeeded. Run reports, JUnit and traces require execution.
 
 Both `run` and `lint` accept multiple paths. Directories are searched recursively
 for YAML and JSON files in sorted path order. A file with `steps` defines a
@@ -115,6 +129,12 @@ autocruise run scenarios/settings.yaml
   are specific to scenario execution.
 - `lint` checks locator quality without a device. Add `--strict` to exit with
   status 1 on warnings, including unreviewed checks and missing expectations.
+  Run `autocruise lint scenarios suites --strict --json` to collect errors
+  across directories, unmatched suite patterns and individual suite members.
+  The JSON contains `ok`, `errors` and per-scenario `reports`. Valid files
+  still receive reports when another file fails. Overlapping selections
+  are checked separately because suites can apply different profiles.
+  Without `--json`, errors go to stderr and locator reports to stdout.
 - `schema --target scenario` prints JSON Schema. Other targets include `suite`, `handler` and `flow`.
   Add `-o FILE` to write it to disk.
 
@@ -139,7 +159,8 @@ The `all` extra includes Studio and the OpenAI SDK.
 
 Run `autocruise doctor` to check the project, device and provider settings.
 Add `--test-ai` for synthetic inference requests that may incur charges.
-Both modes support `--profile` and `--json`.
+Add `--devices` for [device and host checks](tools.md#check-device-readiness).
+Use `--serial SERIAL` to check one device. All modes support `--profile` and `--json`.
 
 ## Output and CI
 

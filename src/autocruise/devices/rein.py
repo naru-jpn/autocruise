@@ -216,9 +216,9 @@ class ReinClient:
         """Bring `app_id` to foreground on the device (launching if needed)."""
         self._post_json(f"/devices/{serial}/apps/{app_id}/activate")
 
-    def resolve_device(self, serial: str | None = None) -> DeviceInfo:
-        """Select target device and enrich with screen dimensions from `/info`."""
-        devices = self.list_devices()
+    @staticmethod
+    def select_device(devices: list[DeviceInfo], serial: str | None = None) -> DeviceInfo:
+        """Apply run selection rules without starting a device agent."""
         if not devices:
             raise ReinError("No devices connected to rein serve", code="not_found")
 
@@ -231,7 +231,7 @@ class ReinClient:
             if chosen is None:
                 raise ReinError(f"Device {serial!r} not found", status_code=404, code="not_found")
         else:
-            ready = [d for d in devices if d.state.lower() in ("device", "booted", "connected", "ready", "")]
+            ready = [d for d in devices if d.connected]
             pool = ready or devices
             if len(pool) > 1:
                 serials = ", ".join(d.serial for d in pool)
@@ -241,6 +241,11 @@ class ReinClient:
                 )
             chosen = pool[0]
 
+        return chosen
+
+    def resolve_device(self, serial: str | None = None) -> DeviceInfo:
+        """Select target device and enrich with screen dimensions from `/info`."""
+        chosen = self.select_device(self.list_devices(), serial)
         info = self.get_info(chosen.serial)
         screen = info.get("screen") or {}
         platform = str(info.get("platform") or chosen.platform).lower()

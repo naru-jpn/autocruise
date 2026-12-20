@@ -46,6 +46,12 @@ def poll(ctx, step, obs, cfg, *, inside=False, deadline=None):
     if deadline is not None:
         end = min(end, deadline)
     hold = seconds(step.condition.hold) if step.condition and step.condition.hold else 0
+
+    def timed_out(reason):
+        if reason.code in {"target_missing", "target_disabled", "expect_failed"} and end > start:
+            return StopExecution(reason.category, reason.code, f"{reason} Timeout: {end - start:g}s.")
+        return reason
+
     since = None
     count = len(ctx.interruptions)
     while True:
@@ -61,13 +67,17 @@ def poll(ctx, step, obs, cfg, *, inside=False, deadline=None):
                 since = now
             if now - since >= hold:
                 return obs, action, None
-            reason = StopExecution(Category.VERIFICATION, "condition_not_stable")
+            reason = StopExecution(
+                Category.VERIFICATION,
+                "condition_not_stable",
+                f"The condition did not stay true for {hold:g} seconds.",
+            )
         else:
             since = None
             if reason.code not in {"expect_failed", "guard_failed", "target_missing", "target_disabled"}:
                 return obs, None, reason
         if now >= end:
-            return obs, None, reason
+            return obs, None, timed_out(reason)
         delay = min(cfg.step_poll_interval_sec, end - now)
         if since is not None:
             delay = min(delay, max(0, since + hold - now))
@@ -80,10 +90,14 @@ def poll(ctx, step, obs, cfg, *, inside=False, deadline=None):
                 return obs, None, StopExecution(Category.INTERRUPTION, "timeout_during_interruption")
             if reason.code == "target_missing":
                 # Never propose recovery based on a stale missing-target observation.
-                action, latest = resolve_step(step, obs)
-                if action or latest.code != "target_missing":
-                    return obs, None, latest or StopExecution(Category.INTERACTION, "target_timeout")
-            return obs, None, reason
+                _, reason = resolve_step(step, obs)
+                if reason is None:
+                    reason = StopExecution(
+                        Category.INTERACTION,
+                        "target_timeout",
+                        "The target appeared after the timeout. Increase the step timeout.",
+                    )
+            return obs, None, timed_out(reason)
 
 
 def intercept(ctx, cfg, obs, protect):

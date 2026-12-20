@@ -29,7 +29,7 @@ in each terminal before changing to your project directory.
    or [iOS Simulator](tools.md#ios-simulator). Unlock your device. Use `autocruise rein devices` for a managed install
    or `rein devices` for a standalone install.
 3. [Create a project for your app](quickstart.md#connect-your-own-app).
-   Run `autocruise doctor` to check configuration and **Find devices** in Studio to connect.
+   Run [`autocruise doctor --devices`](tools.md#check-device-readiness) to check device readiness and **Find devices** in Studio to connect.
 4. For AI exploration, [configure a provider](ai-providers.md) separately.
    Local inference uses [weigh](https://github.com/naru-jpn/weigh) on Apple Silicon.
 
@@ -39,8 +39,10 @@ in each terminal before changing to your project directory.
 | --- | --- |
 | Turn device interactions into steps | [Record a scenario](studio.md#record-a-scenario) |
 | Start with a goal and keep the useful actions | [AI exploration and compilation](exploration.md) |
+| Update older action/locator files | [Migration guide](migration.md) |
 | Write a workflow or handle an unexpected dialog | [Scenario syntax](scenario-spec.md) |
 | Understand retries, recovery and quality gates | [Execution and recovery](execution.md) |
+| Prepare accounts, app data and initial screens | [Repeatable device tests](device-state.md) |
 | Run unattended checks | [Verification and CI](verification-and-ci.md) |
 | Find out why a run failed | [Evidence and logs](evidence-and-logs.md) |
 | Set up native screen or audio capture | [Capture](capture.md) |

@@ -193,3 +193,124 @@ def test_missing_provider_credentials(project, capsys, monkeypatch):
     assert main(["explore", "Open", "--mode", "remote", "--provider", "gemini", "--model", "demo"]) == 1
     assert "GEMINI_API_KEY" in capsys.readouterr().err
     runner.ReinClient.assert_not_called()
+
+
+def test_missing_target_suggests_only_unique_matches(project, capsys):
+    project.observe.side_effect = None
+    screen = Observation(
+        step=1,
+        elements=[
+            Element(index=0, role="tap", text="バッテリー 100%", selector='text="バッテリー"'),
+        ],
+    )
+    project.observe.return_value = screen
+    Path("cases/battery.yaml").write_text("name: Battery\nsteps:\n  - tap: { text: バッテリー }\n")
+    args = ["run", "cases/battery.yaml", "--step-wait", "0"]
+    assert main(args) == 1
+    text = capsys.readouterr().out
+    assert "selector: 'text=\"バッテリー\"'" in text and "contains:" in text
+    assert "100%" not in text
+    screen.elements.append(Element(index=1, role="tap", text="バッテリー private"))
+    assert main([*args, "--json"]) == 1
+    failure = json.loads(capsys.readouterr().out)["results"][0]["failure"]
+    assert failure["code"] == "target_missing"
+    assert "selector:" in failure["message"] and "contains:" not in failure["message"]
+    assert "private" not in failure["message"]
+    project.act.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "hint"),
+    [
+        (
+            "cases/old.yaml",
+            "steps:\n  - action: include\n    include: ../flows/home.yaml",
+            "include: to_home",
+        ),
+        ("cases/old.yaml", "steps:\n  - action: tap\n    locator: { id: save }", "tap:"),
+        ("suites/old.yaml", "schema_version: 1\nscenarios: [cases/a.yaml]", "recovery"),
+    ],
+)
+def test_legacy_diagnostics_before_device_access(project, capsys, path, body, hint):
+    Path(path).write_text("name: Old\n" + body)
+    assert main(["lint", path]) == 1
+    message = capsys.readouterr().err
+    assert "Legacy" in message and hint in message and "docs/migration.md" in message
+    assert message.count(path) == 1
+    project.resolve_device.assert_not_called()
+
+
+def test_dry_run_expands_flows_without_sessions_or_inputs(project, capsys, monkeypatch):
+    Path("flows").mkdir()
+    Path("flows/login.yaml").write_text("name: Login\nsteps:\n  - type: {into: focused, secret: TEST_PASS}\n")
+    Path("cases/a.yaml").write_text(
+        "name: Login\nsteps:\n  - include: login\n  - expect: {visible: {id: home}, timeout: 2s}\n"
+    )
+    monkeypatch.setenv("TEST_PASS", "hidden-value")
+    args = [
+        "run",
+        "suites/test.yml",
+        "--profile",
+        "default",
+        "--recovery",
+        "none",
+        "--ai-assert",
+        "off",
+        "--dry-run",
+        "--app",
+        "test.app",
+        "--retries",
+        "2",
+        "--json",
+    ]
+    assert main(args) == 0
+    data = capsys.readouterr().out
+    assert "hidden-value" not in data and "TEST_PASS" not in data
+    plan = json.loads(data)
+    assert plan["status"] == "planned" and "accepted" not in plan
+    (scenario,) = plan["scenarios"]
+    assert scenario["profile"] == "default" and scenario["app"] == "test.app"
+    assert scenario["retries"] == 2 and scenario["suite"] == "suite"
+    assert [s["action"] for s in scenario["steps"]] == ["type", "expect"]
+    assert scenario["steps"][0]["source"] == "flows/login.yaml"
+    assert scenario["steps"][1]["timeout_sec"] == 2
+    assert main([*args, "--read-only"]) == 1
+    monkeypatch.delenv("TEST_PASS")
+    assert main(args) == 1
+    assert not Path(".autocruise").exists()
+    runner.ReinClient.assert_not_called()
+    runner.WeighClient.assert_not_called()
+
+
+def test_dry_run_does_not_write_run_artifacts(project, capsys):
+    assert main(["run", "--dry-run"]) == 0
+    assert "Dry run · 2 scenarios" in capsys.readouterr().out
+    assert main(["run", "--dry-run", "--junit", "results.xml"]) == 1
+    assert not Path("results.xml").exists()
+    runner.ReinClient.assert_not_called()
+
+
+def test_lint_collects_directory_and_path_errors(project, capsys):
+    Path("cases/broken.yaml").write_text("name: Broken\nsteps: [")
+    Path("cases/sub/old.yaml").write_text("name: Old\nsteps: [{action: back}]")
+    assert main(["lint", "absent.yaml", "cases", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert not result["ok"]
+    assert [e["path"] for e in result["errors"]] == ["absent.yaml", "cases/broken.yaml", "cases/sub/old.yaml"]
+    assert [r["scenario_name"] for r in result["reports"]] == ["first", "second"]
+    assert main(["lint", "cases"]) == 1
+    output = capsys.readouterr()
+    assert "broken.yaml" in output.err and "old.yaml" in output.err and "cases/a.yaml" in output.out
+    runner.ReinClient.assert_not_called()
+
+
+def test_lint_reports_all_invalid_suite_members(project, capsys):
+    Path("cases/b.yaml").write_text("name: B\nsteps: [{missing: 1}]")
+    Path("cases/c.yaml").write_text("name: C\nsteps: []")
+    Path("suites/all.yaml").write_text("name: All\nscenarios: ['missing/*.yaml', 'cases/*.yaml']")
+    assert main(["lint", "suites/all.yaml", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert [Path(e["path"]).name for e in result["errors"]] == ["all.yaml", "b.yaml", "c.yaml"]
+    assert result["reports"][0]["scenario_name"] == "first"
+    assert main(["run", "suites/all.yaml"]) == 1
+    runner.ReinClient.assert_not_called()

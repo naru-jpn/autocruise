@@ -1,6 +1,6 @@
 [project]
 name = "autocruise"
-version = "0.1.0"
+version = "0.2.0"
 description = "Mobile automation for humans and AI agents on iOS and Android"
 readme = "PYPI.md"
 license = "MIT"

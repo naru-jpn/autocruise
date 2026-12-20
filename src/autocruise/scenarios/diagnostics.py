@@ -83,6 +83,34 @@ class InvalidDocument(ValueError):
 
 def schema_issues(model, data, path, exc: ValidationError):
     """Suppress errors from union alternatives unrelated to the authored verb."""
+    guide = "https://github.com/naru-jpn/autocruise/blob/main/docs/migration.md"
+    steps = data.get("steps") if isinstance(data, dict) else None
+    if isinstance(steps, list):
+        for index, step in enumerate(steps):
+            if isinstance(step, dict) and "action" in step:
+                return [
+                    problem(
+                        data,
+                        path,
+                        ["steps", index, "action"],
+                        "legacy.step",
+                        "Legacy action/locator format. Use one verb per step, e.g. "
+                        f"'- tap: {{ id: save }}' or '- include: to_home'. Migration guide: {guide}",
+                    )
+                ]
+    if model.__name__ == "Suite" and isinstance(data, dict):
+        for key in ("schema_version", "fallback", "step_wait_sec"):
+            if key in data:
+                return [
+                    problem(
+                        data,
+                        path,
+                        [key],
+                        "legacy.suite",
+                        "Legacy suite format. Remove schema_version, replace fallback with recovery "
+                        f"and use timeout: 3s instead of step_wait_sec: 3. Migration guide: {guide}",
+                    )
+                ]
     found = {}
     for error in exc.errors(include_input=False, include_url=False):
         parts = list(error["loc"])

@@ -1,0 +1,12 @@
+name: Cancel removal and keep the book in the list
+steps:
+  - tap: { id: book-passage }
+  - tap: { id: save-book }
+  - expect: { visible: { id: saved } }
+  - tap: { id: remove }
+  - expect: { visible: { id: confirm-remove } }
+  - tap: { id: cancel }
+  - expect: { hidden: { id: confirm-remove } }
+  - tap: { id: back }
+  - tap: { id: reading-list }
+  - expect: { visible: { id: book-passage } }

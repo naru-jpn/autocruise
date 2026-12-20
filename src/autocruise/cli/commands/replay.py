@@ -1,5 +1,6 @@
 """Run scenarios and suites or replay recorded traces."""
 
+import json
 from itertools import groupby
 from pathlib import Path
 
@@ -29,6 +30,11 @@ def register(sub, cfg):
         default=[],
         metavar="KEY=VALUE",
         help="Override a scenario variable (repeatable)",
+    )
+    run.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate and preview expanded scenarios without connecting to a device or AI provider.",
     )
     run.add_argument("--strict-locators", action="store_true", help="Reject coordinate taps outside canvases")
     run.add_argument("--retries", type=int, help="Retry eligible failures up to this many times")
@@ -103,11 +109,96 @@ def _prepare(args, target, variables):
     retries = next(
         v for v in (args.retries, suite.retries if suite else None, runner.project.retries) if v is not None
     )
-    traces=args.trace_dir
+    traces = args.trace_dir
     if traces is None and runner.project.demo:
-        traces=Path(runner.project.runs_dir)
+        traces = Path(runner.project.runs_dir)
     request = RunRequest(target.source, target.name, variables, traces, retries)
     return runner, request
+
+
+def _preview(target, runner, request, triage):
+    # Construct an allowlist. Steps may contain secrets, typed text and deep links.
+    scenario = request.source
+    policy = runner.policy
+    app = runner.connection.app or scenario.app or runner.project.app
+    setup = ["activate"] if app else []
+    if scenario.setup:
+        if scenario.setup.relaunch:
+            if not app:
+                raise ValueError(f"{target.path}: relaunch requires an app ID.")
+            setup = ["relaunch"]
+        if scenario.setup.open_url:
+            setup.append("open_url")
+    steps = []
+    for step in scenario.steps:
+        verb = {"assert": "expect", "ai_assert": "vision", "tap_xy": "tap"}.get(step.action, step.action)
+        origin = Path(step.origin)
+        if origin.is_relative_to(Path.cwd()):
+            origin = origin.relative_to(Path.cwd())
+        where = f"{origin} step {step.position + 1}"
+        if policy.read_only and step.action == "type":
+            raise ValueError(f"{where}: typing is blocked by the read-only policy.")
+        if policy.strict_locators and step.action == "tap_xy" and step.tap_xy_reason != "canvas":
+            raise ValueError(f"{where}: coordinate tap blocked by strict locators.")
+        steps.append(
+            {
+                "action": verb,
+                "source": str(origin),
+                "step": step.position + 1,
+                "timeout_sec": seconds(step.timeout) if step.timeout else policy.step_wait_sec,
+            }
+        )
+    return {
+        "path": str(target.path),
+        "name": request.name,
+        "suite": target.suite.name if target.suite else None,
+        "profile": runner.project.profile,
+        "app": app,
+        "platform": scenario.platform or None,
+        "serial": runner.connection.serial or runner.project.serial,
+        "demo": runner.project.demo,
+        "setup": setup,
+        "handlers": [h.name for h in scenario.active_handlers],
+        "read_only": policy.read_only,
+        "strict_locators": policy.strict_locators,
+        "retries": request.retries,
+        "recovery": {"s1": "local"}.get(policy.fallback, policy.fallback),
+        "ai_assert": policy.ai_assert,
+        "triage": triage,
+        "quality": policy.quality.model_dump(),
+        "steps": steps,
+    }
+
+
+def _dry_run(args, items, plans):
+    if args.report or args.junit or args.trace_dir:
+        raise ValueError("Use --dry-run --json for a plan. Reports, JUnit and traces require execution.")
+    previews = [
+        _preview(target, runner, request, args.triage)
+        for target, (runner, request) in zip(items, plans, strict=True)
+    ]
+    if args.json:
+        print(json.dumps({"status": "planned", "scenarios": previews}, ensure_ascii=False, indent=2))
+    elif not args.quiet:
+        print(
+            f"Dry run · {len(previews)} {'scenario' if len(previews) == 1 else 'scenarios'} · no device or AI connections"
+        )
+        for plan in previews:
+            print(f"\n{plan['path']} · {plan['name']}")
+            print(
+                f"  Profile {plan['profile']} · App {plan['app'] or 'current'} · Device {plan['serial'] or 'auto'}"
+            )
+            print(
+                f"  Recovery {plan['recovery']} · AI checks {plan['ai_assert']} · Triage {plan['triage']}\n  Retries {plan['retries']} · Read-only {plan['read_only']} · Strict locators {plan['strict_locators']}"
+            )
+            for key in ("setup", "handlers"):
+                if plan[key]:
+                    print(f"  {key.title()}  {', '.join(plan[key])}")
+            for n, step in enumerate(plan["steps"], 1):
+                print(
+                    f"  {n:02d}  {step['action']:<12} {step['source']} step {step['step']} · {step['timeout_sec']:g}s"
+                )
+    return 0
 
 
 def execute(args):
@@ -125,6 +216,8 @@ def execute(args):
         else targets.traces(args.paths)
     )
     plans = [_prepare(args, item, variables) for item in items]
+    if args.command == "run" and args.dry_run:
+        return _dry_run(args, items, plans)
     output = Output(args)
 
     def observe(event):
@@ -151,7 +244,7 @@ def execute(args):
             output.info(f"  Device  {session.device.model or session.device.serial}\n")
             for _, request in group:
                 result = runner.run(request, session, on_event=observe, on_retry=output.retry)
-                output.add(request.name, result, request.source)
+                output.add(request.name, result)
                 if result.triage:
                     tri = result.triage
                     output.triage[result.run_id] = tri

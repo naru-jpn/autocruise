@@ -1,0 +1,60 @@
+name: Mobile smoke tests
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AUTOCRUISE_VERSION: "0.2.0"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Validate all scenarios without a device
+        run: uvx --python 3.12 --from "autocruise==$AUTOCRUISE_VERSION" autocruise lint scenarios --strict
+
+  smoke:
+    needs: lint
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64]
+    environment: mobile-lab
+    concurrency:
+      group: mobile-lab
+      cancel-in-progress: false
+    timeout-minutes: 30
+    env:
+      SERIAL: ${{ vars.DEVICE_SERIAL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Run on the reserved device
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${SERIAL:?Set DEVICE_SERIAL in the mobile-lab environment}"
+          uvx --python 3.12 --from "autocruise==$AUTOCRUISE_VERSION" autocruise run scenarios \
+            --serial "$SERIAL" --recovery none --ai-assert off --retries 0 \
+            --fail-on-recovery --fail-on-skipped-checks --fail-on-unreviewed-checks \
+            --report "$RUNNER_TEMP/run.json" --junit "$RUNNER_TEMP/results.xml"
+      - name: Keep reports even when a test fails
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/run.json
+            ${{ runner.temp }}/results.xml
+          if-no-files-found: warn
+          retention-days: 3

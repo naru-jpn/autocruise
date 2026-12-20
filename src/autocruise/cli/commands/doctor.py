@@ -2,6 +2,8 @@
 
 import json
 import os
+import shutil
+import subprocess
 from contextlib import ExitStack
 from importlib.util import find_spec
 from pathlib import Path
@@ -19,7 +21,7 @@ from autocruise.devices.rein import ReinClient, ReinError
 from autocruise.execution.failures import StopExecution
 from autocruise.project.config import load_config
 from autocruise.tools import URLS, busy, executable, installed
-from autocruise.tools.runtime import ServiceError, ensure, lifecycle
+from autocruise.tools.runtime import ServiceError, ensure, is_managed, lifecycle
 from autocruise.tools.scrcpy import NAME, managed_server
 
 
@@ -28,6 +30,12 @@ def register(sub, cfg):
     p.add_argument(
         "--test-ai", action="store_true", help="Run one synthetic request per provider. May incur charges."
     )
+    p.add_argument(
+        "--devices",
+        action="store_true",
+        help="List devices and check host prerequisites without starting device agents.",
+    )
+    p.add_argument("--serial", help="Check a specific device (implies --devices).")
     p.add_argument("--profile")
     p.add_argument("--json", action="store_true")
     p.set_defaults(handler=execute)
@@ -42,13 +50,102 @@ def probe(registry, name, provider):
         bound.decide("Find Example", sample, [])
 
 
+def check_devices(project, serial, add):
+    """Only query the server's inventory and rein's read-only host diagnosis."""
+    with (
+        lifecycle(),
+        ReinClient(base_url=project.rein_url, token=os.getenv("REIN_SERVE_TOKEN"), timeout=15) as client,
+    ):
+        devices = client.list_devices()
+        managed = is_managed("rein", project.rein_url)
+        for device in devices:
+            state = device.state if device.state != device.kind else ""
+            label = " · ".join(filter(None, (device.platform, device.kind, device.model, state)))
+            add(device.serial, True, label, warning=not device.connected)
+        try:
+            selected = ReinClient.select_device(devices, serial)
+        except ReinError as exc:
+            add(
+                "Device",
+                False,
+                "Multiple devices connected. Use autocruise doctor --serial <serial> and autocruise run --serial <serial>."
+                if exc.code == "ambiguous_device"
+                else exc.message + ". Check USB pairing and the serial number.",
+            )
+            selected = None
+        if selected:
+            ready = selected.connected
+            add(
+                "Device",
+                ready,
+                f"Selected {selected.serial}"
+                if ready
+                else f"{selected.state}. Unlock and authorize the device.",
+            )
+        if not managed:
+            add(
+                "Host",
+                True,
+                "External rein server. Run rein doctor on its host to check agents.",
+                warning=True,
+            )
+            return
+        check_host(selected, add)
+
+
+def check_host(selected, add):
+    info = installed("rein")
+    target = selected.platform if selected and selected.platform in ("android", "ios") else None
+    if target in (None, "android"):
+        adb = shutil.which("adb")
+        add(
+            "ADB CLI",
+            True,
+            adb or "Not on PATH. Add Android SDK platform-tools to PATH to run adb start-server.",
+            warning=not adb,
+        )
+    try:
+        # A nonzero exit also carries useful JSON when no platform is ready.
+        result = subprocess.run(
+            [executable("rein", info), "doctor", *([target] if target else []), "--json"],
+            check=False,
+            capture_output=True,
+            timeout=25,
+        )
+        platforms = json.loads(result.stdout)["platforms"]
+        if not isinstance(platforms, list) or not platforms:
+            raise ValueError
+        for platform in platforms:
+            if not platform["checks"]:
+                raise ValueError
+            for item in platform["checks"]:
+                msg = item["message"]
+                hint = item.get("hint", "")
+                if hint.startswith("rein "):
+                    hint = "autocruise " + hint
+                # rein reports both iOS agent kinds even if only one is installed.
+                required = selected and msg.startswith(f"{selected.kind} agent is not configured")
+                error = item["status"] == "error" or bool(required)
+                add(
+                    platform["name"],
+                    not error,
+                    f"{msg} · {hint}" if hint else msg,
+                    warning=not error and item["status"] == "warning",
+                )
+    except (subprocess.TimeoutExpired, OSError, ValueError, TypeError, KeyError, AttributeError):
+        add("Host", False, "Could not read host checks. Run autocruise rein doctor for details.")
+
+
 def execute(args):
     project = load_config(profile=args.profile)
     ai = project.ai
     checks = []
 
-    def add(name, ok, message):
-        checks.append({"name": name, "ok": ok, "message": message})
+    def add(name, ok, message, *, warning=False):
+        check = {"name": name, "ok": ok, "message": message}
+        if warning:
+            check["warning"] = True
+        checks.append(check)
 
     try:
         files = Path(project.scenarios_dir)
@@ -92,21 +189,37 @@ def execute(args):
             except (ValueError, OSError, KeyError) as exc:
                 add(tool, False, str(exc))
         try:
-            with ReinClient(
-                base_url=project.rein_url, token=os.getenv("REIN_SERVE_TOKEN"), timeout=2
-            ) as client:
-                devices = client.list_devices()
-                ok = any(not project.serial or item.serial == project.serial for item in devices)
-                managed = (
-                    project.rein_url.rstrip("/") == URLS["rein"]
-                    and installed("rein")
-                    and busy("rein", "running")
-                )
-                source = "Managed" if managed else "External"
-                add("Device", ok, f"{source} · {len(devices)} devices found" if ok else "No matching device")
+            if args.devices or args.serial:
+                check_devices(project, args.serial or project.serial, add)
+            else:
+                with ReinClient(
+                    base_url=project.rein_url, token=os.getenv("REIN_SERVE_TOKEN"), timeout=2
+                ) as client:
+                    devices = client.list_devices()
+                    ok = any(not project.serial or item.serial == project.serial for item in devices)
+                    managed = (
+                        project.rein_url.rstrip("/") == URLS["rein"]
+                        and installed("rein")
+                        and busy("rein", "running")
+                    )
+                    source = "Managed" if managed else "External"
+                    add(
+                        "Device",
+                        ok,
+                        f"{source} · {len(devices)} devices found" if ok else "No matching device",
+                    )
         except (ReinError, httpx.HTTPError, OSError, ValueError) as exc:
-            if "rein" in standby and isinstance(exc.__cause__, httpx.ConnectError):
-                add("Device", True, "Standby · use Find devices in Studio to check connected devices")
+            if (
+                not (args.devices or args.serial)
+                and "rein" in standby
+                and isinstance(exc.__cause__, httpx.ConnectError)
+            ):
+                add(
+                    "Device",
+                    True,
+                    "Standby · devices not checked. Run autocruise doctor --devices.",
+                    warning=True,
+                )
             else:
                 add(
                     "Device",
@@ -184,5 +297,6 @@ def execute(args):
         print(json.dumps(result, ensure_ascii=False))
     else:
         for check in checks:
-            print(f"{'✓' if check['ok'] else '✗'} {check['name']}  {check['message']}")
+            symbol = "!" if check.get("warning") else "✓" if check["ok"] else "✗"
+            print(f"{symbol} {check['name']}  {check['message']}")
     return int(not result["ok"])
