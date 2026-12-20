@@ -33,6 +33,35 @@ checks awaiting review. The example suite needs no AI. If your scenarios
 require vision, choose the appropriate AI mode and add
 `--fail-on-skipped-checks` to guard against missing verification.
 
+## GitHub Actions template
+
+Copy [autocruise.yml](examples/autocruise.yml) to
+`.github/workflows/autocruise.yml` in a repository with `autocruise.toml`
+and `scenarios/` at the root. The example pins the published CLI so it can
+run independently of a source checkout. Change both scenario selections
+if you use a different folder or choose a suite.
+
+1. Pull requests run strict lint on a hosted Linux runner without devices
+   or credentials. Fix warnings before merging.
+2. Reserve an Apple Silicon Mac runner in a trusted private repository.
+   Prepare the [device and managed tools](tools.md) as the runner account.
+   Install the app, unlock the phone and check `autocruise rein devices`.
+   Restrict runner access to trusted workflows. Keep untrusted pull request
+   code off the device runner.
+3. Configure a protected `mobile-lab` environment restricted to your trusted
+   `main` branch. Set its variable `DEVICE_SERIAL` to the selected serial.
+   Adjust the branch guard and runner labels together if needed.
+4. Choose **Mobile smoke tests → Run workflow** on main. The device job
+   waits for lint and uses a single concurrency group. It runs every selected
+   scenario with AI and retries disabled. Use dedicated test data and
+   review the actions before allowing real input.
+
+The job attempts to upload JSON and JUnit results even on test failure.
+Setup failures may leave no reports. Review access to artifacts because
+reports can include device identifiers and on-screen content. The template
+does not upload screenshots or traces. For login tests, pass test credentials
+as environment secrets only to the trusted execution step.
+
 ## Decide what CI accepts
 
 Use the process exit code for the job and the JSON report for details.
