@@ -234,7 +234,10 @@ def resolve_step(
         return (
             (Action(kind="done", reason="expect passed"), None)
             if ok
-            else (None, StopExecution(Category.VERIFICATION, "expect_failed", f"assert_failed({reason})"))
+            else (
+                None,
+                StopExecution(Category.VERIFICATION, "expect_failed", f"Expectation failed. {reason}"),
+            )
         )
     if sc_step.guard is not None:
         ok, reason = sc_step.guard.check(obs)
@@ -250,10 +253,14 @@ def resolve_step(
             return None, StopExecution(
                 Category.INTERACTION,
                 "target_ambiguous",
-                f"ambiguous_target({len(hits)} matches; refine locator or specify index)",
+                f"Found {len(hits)} matching elements. Refine the locator or specify an index.",
             )
         if hits[0].disabled:
-            return None, StopExecution(Category.INTERACTION, "target_disabled", "target_disabled")
+            return None, StopExecution(
+                Category.INTERACTION,
+                "target_disabled",
+                "The matching element is disabled. Check the preceding steps.",
+            )
         if sc_step.at is not None:
             return _positioned_tap(obs, hits[0], sc_step.at)
         return Action(kind=sc_step.action, target=hits[0].index, text=sc_step.text), None
@@ -332,4 +339,7 @@ def resolve_step(
 
 def resolve_scenario_step(sc_step: ScenarioStep, obs: Observation, *, strict_locators: bool = False):
     action, error = resolve_step(sc_step, obs, strict_locators=strict_locators)
+    # Keep the historical marker for consumers of this string-based adapter.
+    if error and error.code == "target_ambiguous":
+        return action, f"ambiguous_target: {error}"
     return action, str(error) if error else None

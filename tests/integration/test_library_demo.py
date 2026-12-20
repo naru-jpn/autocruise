@@ -54,6 +54,9 @@ def test_replay_every_sample_and_diagnose_failure(tmp_path, monkeypatch, capsys)
     assert main(["run", str(source), "--step-wait", "0.1", "--json"]) == 1
     failure = json.loads(capsys.readouterr().out)["results"][0]["failure"]
     assert (failure["code"], failure["source_step"]) == ("expect_failed", 3)
+    assert "Not the expected text" in failure["message"]
+    assert "Timeout: 0.1s" in failure["message"]
+    assert "assert_failed" not in failure["message"] and "review" not in failure["message"]
 
 
 def test_search_paging_and_reset():

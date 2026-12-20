@@ -194,12 +194,19 @@ class Condition(Strict):
             )
             return ok, None if ok else ", ".join(issues)
         if self.app:
-            ok = self.app == obs.current_app
+            if self.app != obs.current_app:
+                return (
+                    False,
+                    f"Expected app {self.app!r} in the foreground. Check the app and its launch state.",
+                )
         elif self.min_elements:
-            ok = len(obs.elements) >= self.min_elements
-        else:
-            ok = bool((self.visible or self.hidden).matches(obs.elements)) == bool(self.visible)
-        return ok, None if ok else f"Unmet condition {self.model_dump(exclude_none=True, by_alias=True)}"
+            if len(obs.elements) < self.min_elements:
+                return False, f"Expected at least {self.min_elements} elements, found {len(obs.elements)}."
+        elif self.visible and not self.visible.matches(obs.elements):
+            return False, self.visible.missing(obs.elements)
+        elif self.hidden and self.hidden.matches(obs.elements):
+            return False, f"An element expected to disappear is still present ({self.hidden.describe()})."
+        return True, None
 
 
 class Timed(Strict):
