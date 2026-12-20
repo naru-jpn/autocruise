@@ -56,7 +56,7 @@ def archive(tmp_path, script=None, extra=None):
             item.size = len(text.encode())
             tar.addfile(item, io.BytesIO(text.encode()))
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    (tmp_path / "checksums.txt").write_text(f"{digest}  {path.name}\n")
+    install.REIN_SHA256[path.name] = digest
     return path
 
 
@@ -264,6 +264,7 @@ def test_macos_setup_explains_signing_without_running_it(monkeypatch, capsys):
 def test_release_archive_requires_pinned_digest(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "REIN_VERSION", "0.1.0")
     path = archive(tmp_path)
+    install.REIN_SHA256.clear()
     with pytest.raises(ValueError, match="Missing release checksum"):
         install.get_archive(path, tmp_path)
     monkeypatch.setattr(install, "REIN_SHA256", {path.name: "0" * 64})
@@ -288,7 +289,11 @@ def test_release_download_replaces_same_commit_dev_build(tmp_path, monkeypatch):
         yield httpx.Response(200, request=httpx.Request(method, url), content=data)
 
     monkeypatch.setattr(httpx, "stream", download)
-    assert install.change("rein") == "installed"
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda prompt: prompts.append(prompt) or "y")
+    assert main(["setup", "--device"]) == 0
+    assert len(prompts) == 1 and "Set up rein" in prompts[0]
     assert installed("rein")["version"] == "0.1.0"
 
 

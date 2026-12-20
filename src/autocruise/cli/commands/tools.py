@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from autocruise.tools import MODELS, executable, installed, root, scrcpy
-from autocruise.tools.install import REIN_REV, REIN_SHA256, WEIGH_REV, archive_name, change
+from autocruise.tools.install import REIN_VERSION, WEIGH_VERSION, change
 
 
 def register(sub, cfg):
@@ -25,7 +25,7 @@ def register(sub, cfg):
         )
         if command == "setup":
             p.add_argument(
-                "--rein-archive", type=Path, help="Trusted host archive with adjacent checksums.txt"
+                "--rein-archive", type=Path, help="Local copy of the pinned rein release archive"
             )
             p.add_argument("--model", choices=MODELS, help="Local preset to prepare")
             p.add_argument("--update", action="store_true", help="Reinstall the compatible pinned versions")
@@ -78,7 +78,7 @@ def execute(args):
         print("Projects, shared model caches and external installations will be preserved.")
     else:
         if device:
-            print(f"rein · {REIN_REV[:8]} · ADB: {shutil.which('adb') or 'not on PATH'}")
+            print(f"rein {REIN_VERSION} · ADB: {shutil.which('adb') or 'not on PATH'}")
             print(f"Android live video · {scrcpy.NAME} · verify or download from GitHub")
             if sys.platform == "darwin":
                 developer = os.getenv("DEVELOPER_DIR")
@@ -87,28 +87,17 @@ def execute(args):
                         ["xcode-select", "-p"], check=False, capture_output=True, text=True
                     ).stdout.strip()
                 print(f"Developer tools: {developer or 'Select Xcode for iOS'}")
-            if (
-                not args.rein_archive
-                and not REIN_SHA256
-                and not args.yes
-                and sys.stdin.isatty()
-                and (args.update or not installed("rein"))
-            ):
-                print("Signed downloads are pending. Use a trusted local build with checksums.txt.")
-                path = input(f"Path to {archive_name()}: ").strip()
-                if not path:
-                    print("No changes.")
-                    return 0
-                args.rein_archive = Path(path).expanduser()
             if args.rein_archive:
-                print(f"Install and execute trusted archive: {args.rein_archive}")
+                print(f"Verify local rein release: {args.rein_archive}")
+            else:
+                print("Use the pinned rein release from GitHub.")
         if ai:
             if not args.model and not args.yes and sys.stdin.isatty():
                 other = next(m for m in MODELS if m != model)
                 if confirm(f"Use {other} instead of {model}?"):
                     model = other
             print(
-                f"weigh · {WEIGH_REV[:8]} · {model} · Python 3.12 and model weights (may download several GB)"
+                f"weigh {WEIGH_VERSION} · PyPI · {model} · Python 3.12 and model weights (may download several GB)"
             )
             print(f"Free space on home volume: {shutil.disk_usage(Path.home()).free / 1024**3:.1f} GiB")
     selected = [name for name, enabled in (("rein", device), ("weigh", ai)) if enabled]

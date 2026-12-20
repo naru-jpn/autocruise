@@ -6,26 +6,18 @@ downloads local model weights. No background service runs at login.
 
 ## Device automation
 
-Use an existing [rein](https://github.com/naru-jpn/rein) server by starting
-`rein serve`, or let autocruise start a managed copy on demand.
-
-Until the first signed release, managed setup needs a trusted development
-archive. Build it from the pinned rein revision following the
-[build prerequisites](https://github.com/naru-jpn/rein/blob/main/docs/setup.md#building-archives-locally).
-This example targets an Apple Silicon Mac.
+Run the following command on macOS or Linux (arm64 or x86-64):
 
 ```sh
-git clone https://github.com/naru-jpn/rein.git
-cd rein
-git checkout --detach c47db83e6615f8c989cca9e198f865c228f89f0e
-make release
-autocruise setup --device --rein-archive dist/rein_dev_darwin_arm64.tar.gz
+autocruise setup --device
 ```
 
-Choose the archive matching your host OS and architecture. Keep
-`checksums.txt` beside it. The checksum detects corruption. It cannot
-authenticate an untrusted build. Setup runs the binary to check its build
-and revision. Use development builds only on test devices.
+Setup downloads the compatible [rein release](https://github.com/naru-jpn/rein/releases)
+for your computer. It checks the archive against the SHA-256 digest pinned in
+autocruise before executing the CLI to verify the build and commit.
+You can supply the same archive with `--rein-archive PATH` instead.
+If you already run `rein serve`, you can use that server without installing
+a managed copy. See [lifecycle and diagnostics](#lifecycle-and-diagnostics).
 
 Device setup also downloads the official [scrcpy-server v4.0](https://github.com/Genymobile/scrcpy/releases/tag/v4.0)
 for Android live video. It verifies the SHA-256 digest before installing
@@ -105,7 +97,8 @@ a host tool leaves device apps and signing settings alone.
 ## Local AI
 
 On Apple Silicon, install [weigh](https://github.com/naru-jpn/weigh)
-with uv and Git. Setup creates a separate Python 3.12 environment and
+from [PyPI](https://pypi.org/project/weigh/) using uv. Setup installs the pinned
+wheel with its SHA-256 hash in a separate Python 3.12 environment and
 prepares the selected weights in the Hugging Face cache. Allow several GB
 of free space.
 
@@ -168,11 +161,10 @@ that need different versions on the same host.
 
 ```sh
 export AUTOCRUISE_TOOLS_HOME="$RUNNER_TEMP/autocruise-tools"
-autocruise setup --device --rein-archive "$REIN_ARCHIVE" --yes
+autocruise setup --device --yes
 autocruise doctor --json
 autocruise run scenarios/login.yaml --json
 autocruise uninstall --yes
 ```
 
-Supply the trusted host archive and adjacent checksums on the runner.
 Use `--yes` only after reviewing downloads and installation sources.

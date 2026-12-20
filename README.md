@@ -77,10 +77,9 @@ passed.
 
 ## Device setup
 
-Run `autocruise setup` to choose device automation or local AI. Device
-automation uses [rein](https://github.com/naru-jpn/rein). Until signed
-downloads are available, use a [trusted local archive](docs/tools.md#device-automation)
-or start your existing `rein serve`. Managed tools start on demand.
+Run `autocruise setup --device` to install [rein](https://github.com/naru-jpn/rein)
+and Android live video support. You can also [use an existing rein server](docs/tools.md#device-automation).
+Managed tools start on demand. No separate Homebrew installation is required.
 
 For a physical iPhone, [set up the iOS agent in Studio](docs/tools.md#physical-iphone) or use the CLI.
 [Prepare your device](docs/README.md#device-setup), then

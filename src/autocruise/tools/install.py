@@ -17,13 +17,21 @@ import httpx
 
 from . import busy, executable, installed, lock, root, scrcpy
 
-WEIGH_REV = "169938ec10028b7bdb04a26ad68069854f31f38d"
-# Only set this after the release wheel has been verified against PyPI.
-WEIGH_WHEEL: str | None = None
-REIN_REV = "c47db83e6615f8c989cca9e198f865c228f89f0e"
-# Populate these from verified, signed release artifacts before enabling remote installs.
-REIN_VERSION = "dev"
-REIN_SHA256: dict[str, str] = {}
+WEIGH_REV = "a2eb29314f9011b09ccb3355112a18f6104c7879"
+WEIGH_VERSION = "0.1.0"
+WEIGH_WHEEL = (
+    "https://files.pythonhosted.org/packages/91/e8/5765e22a4a5a34ecdb792a11ad6ab6345d5e81b055571830b2193b583e45/"
+    f"weigh-{WEIGH_VERSION}-py3-none-any.whl"
+    "#sha256=2ca91fdfc39bc0c0203fcb23ab2303f2c6f802a6755b2f594d66024cc60d0705"
+)
+REIN_REV = "9ef90a8acba6d20332a72adcb2a8b9963d75979b"
+REIN_VERSION = "0.1.0"
+REIN_SHA256 = {
+    "rein_0.1.0_darwin_amd64.tar.gz": "ce388f85c342260b3b19889cc53defd58c0b315c4a7d7346759c31100b23926c",
+    "rein_0.1.0_darwin_arm64.tar.gz": "10194e13eece0670e36098e893e12f7833194a59fc3ae03d6b6268509fc83c37",
+    "rein_0.1.0_linux_amd64.tar.gz": "8ee485768c7941f9889ab41a8dedb956099d605492a7d4459a7e3d931d6721f5",
+    "rein_0.1.0_linux_arm64.tar.gz": "7c121e83bb604358ef526505076bd8ca33f4865963ca8da68dd7c6401239a21b",
+}
 
 
 def run(*args, cwd, capture=False):
@@ -46,25 +54,15 @@ def archive_name():
 
 def get_archive(source, tmp):
     name = archive_name()
+    expected = REIN_SHA256.get(name)
+    if not expected:
+        raise ValueError(f"Missing release checksum for {name}")
     if source:
         archive = Path(source).expanduser().resolve()
         if archive.name != name:
             raise ValueError(f"Expected {name} for this host.")
-        lines = (archive.parent / "checksums.txt").read_text().splitlines()
-        matches = [line.split()[0] for line in lines if len(line.split()) == 2 and line.split()[1] == name]
-        if len(matches) != 1:
-            raise ValueError(f"Missing or ambiguous checksum for {name}")
-        if REIN_VERSION != "dev" and name not in REIN_SHA256:
-            raise ValueError(f"Missing release checksum for {name}")
-        expected = REIN_SHA256.get(name, matches[0])
     else:
-        if REIN_VERSION == "dev" or name not in REIN_SHA256:
-            raise ValueError(
-                f"No signed rein release configured. Use --rein-archive /path/to/{name} "
-                "with checksums.txt from a trusted build, or start rein serve."
-            )
         archive = tmp / name
-        expected = REIN_SHA256[name]
         url = f"https://github.com/naru-jpn/rein/releases/download/v{REIN_VERSION}/{name}"
         with httpx.stream("GET", url, follow_redirects=True, timeout=60) as response:
             response.raise_for_status()
@@ -104,8 +102,6 @@ def install_rein(folder, source):
 
 
 def weigh_requirement():
-    if WEIGH_WHEEL is None:
-        return f"weigh @ git+https://github.com/naru-jpn/weigh.git@{WEIGH_REV}"
     url, _, digest = WEIGH_WHEEL.partition("#sha256=")
     if not url.startswith("https://files.pythonhosted.org/packages/") or not url.endswith(".whl"):
         raise ValueError("Expected the published weigh wheel on PyPI.")
