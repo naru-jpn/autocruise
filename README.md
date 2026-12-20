@@ -10,15 +10,18 @@ Run the same scenario from Studio, a terminal, or CI.
 
 ## Installation
 
-Use [uv](https://docs.astral.sh/uv/) and Git to install the CLI and Studio
-directly from GitHub. You can run `autocruise` from any directory.
+Install the CLI and Studio from [PyPI](https://pypi.org/project/autocruise/)
+with [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install --python 3.12 'autocruise @ git+https://github.com/naru-jpn/autocruise.git'
+uv tool install --python 3.12 autocruise
 autocruise --version
 ```
 
-Studio and Library are included. Device automation and local AI are optional.
+You can run `autocruise` from any directory. Try the [Library demo](#quick-start)
+without a phone, a local AI model, or an API key. Device automation and local AI
+are optional.
+
 To work on autocruise itself, see the [contributing guide](CONTRIBUTING.md).
 
 ### Uninstall
@@ -36,8 +39,7 @@ scenarios and run history stay on disk, including the Library demo in
 
 ## Quick start
 
-Try Library, a simulated bookshelf that runs locally without a phone,
-a model, or an API key.
+Launch Studio with Library, a simulated bookshelf that runs locally:
 
 ```sh
 autocruise demo
