@@ -43,7 +43,7 @@ def test_replay_every_sample_and_diagnose_failure(tmp_path, monkeypatch, capsys)
     capsys.readouterr()
     assert main(["run", "--json"]) == 0
     results = json.loads(capsys.readouterr().out)["results"]
-    assert len(results) == 2
+    assert len(results) == 4
     for result in results:
         assert result["status"] == "passed" and not result["ai"]["calls"]
         trace = Path(result["trace_path"])

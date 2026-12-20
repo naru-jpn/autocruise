@@ -92,3 +92,40 @@ Open [your workspace](http://127.0.0.1:7301/). Choose **New scenario** and
 **Record** to add those actions to the scenario.
 See [Studio](studio.md) for live preview requirements and [the CLI guide](cli.md)
 for replay and evidence options. AI features are [optional](ai-providers.md).
+
+## Practice common app workflows
+
+Create a fresh Library demo if you already have an older copy. Choose a new
+directory so that your edited scenarios stay intact.
+
+```sh
+autocruise demo --init-only --dir library-practice
+cd library-practice
+autocruise lint scenarios --strict
+autocruise run
+```
+
+| Example | What to verify |
+| --- | --- |
+| [Save](../src/autocruise/demo/example/scenarios/01-save.yaml) | Wait for the confirmation after tapping Save. |
+| [List and detail](../src/autocruise/demo/example/scenarios/02-remove.yaml) | Reopen a saved item, confirm removal and check the empty list. |
+| [Search](../src/autocruise/demo/example/scenarios/03-search.yaml) | Enter a query, check that unrelated results disappear and verify the title on the detail page. |
+| [Cancel a dialog](../src/autocruise/demo/example/scenarios/04-cancel.yaml) | Dismiss a confirmation dialog and verify that the item remains in the list. |
+
+Try `autocruise run scenarios/03-search.yaml --var query=orb` for a partial match.
+Change the query to `Passage` to see the expectation fail.
+
+### Sign in to your own test app
+
+Copy the [sign-in template](examples/sign-in.yaml) to your app project's
+`scenarios/` folder. Replace the IDs in Inspector and start signed out.
+Supply `TEST_EMAIL` and `TEST_PASSWORD` through your test environment or CI
+secret store. Use a dedicated test account. The Library demo has no login.
+
+```sh
+autocruise lint scenarios/sign-in.yaml --strict
+autocruise run scenarios/sign-in.yaml --recovery none --ai-assert off
+```
+
+[Secret input](scenario-spec.md#flows-variables-and-secrets) disables run
+evidence. Keep triage off. A read-only profile blocks typing.

@@ -1,0 +1,11 @@
+name: Sign in with a test account
+steps:
+  - expect: { visible: { id: sign-in-form } }
+  - type: { into: { id: email }, secret: TEST_EMAIL }
+  - type: { into: { id: password }, secret: TEST_PASSWORD }
+  - tap: { id: sign-in }
+  - expect:
+      all:
+        - visible: { id: dashboard }
+        - hidden: { id: sign-in-form }
+      timeout: 10s

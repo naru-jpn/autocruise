@@ -1,0 +1,12 @@
+name: Filter the catalog and open the matching title
+vars:
+  query: Orbit
+steps:
+  - tap: { id: search }
+  - type: { into: focused, text: "${query}" }
+  - expect:
+      all:
+        - visible: { id: book-orbit }
+        - hidden: { id: book-passage }
+  - tap: { id: book-orbit }
+  - expect: { visible: { id: title, text: Orbit } }
