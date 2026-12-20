@@ -29,7 +29,9 @@ def save_suite(suite: Suite, path: Path) -> None:
     write(path, suite.model_dump(exclude_none=True, exclude_defaults=True))
 
 
-def resolve_suite_scenarios(suite: Suite, *, base_dir: Path) -> list[Path]:
+def resolve_suite_scenarios(
+    suite: Suite, *, base_dir: Path, unmatched: list[str] | None = None
+) -> list[Path]:
     """Expand relative paths and globs in `suite.scenarios` relative to `base_dir`."""
     root = Path(base_dir).resolve()
     resolved: list[Path] = []
@@ -37,7 +39,10 @@ def resolve_suite_scenarios(suite: Suite, *, base_dir: Path) -> list[Path]:
     for pattern in suite.scenarios:
         matches = sorted(root.glob(pattern)) if any(ch in pattern for ch in "*?[") else [root / pattern]
         if not any(m.is_file() for m in matches):
-            raise ValueError(f"No scenarios matched {pattern!r}")
+            if unmatched is None:
+                raise ValueError(f"No scenarios matched {pattern!r}")
+            unmatched.append(pattern)
+            continue
         for m in matches:
             mp = m.resolve()
             if mp.is_file() and mp not in seen:

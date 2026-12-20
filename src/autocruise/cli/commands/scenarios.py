@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -57,6 +58,7 @@ def register(sub, cfg: AutocruiseConfig) -> None:
         help="Exit with status 1 for warnings or weak locators",
     )
 
+    p_lint.add_argument("--json", action="store_true", help="Print all errors and locator reports as JSON.")
     p_lint.set_defaults(handler=_cmd_lint)
     # `autocruise report`
     report = sub.add_parser("report", description="Generate diagnostic reports.")
@@ -109,25 +111,41 @@ def _cmd_compile(args: argparse.Namespace) -> int:
 
 
 def _cmd_lint(args: argparse.Namespace) -> int:
+    errors = []
+    reports = []
     any_weak = False
-    for item in scenarios(args.scenarios):
+    for item in scenarios(args.scenarios, errors=errors):
         path, sc = item.path, item.source
         report = lint_scenario(sc)
+        any_weak |= report.has_weak or bool(report.warnings)
+        if args.json:
+            reports.append({"path": str(path), **report.model_dump()})
+            continue
         print(
             f"{path}: strong={report.strong} medium={report.medium} weak={report.weak}"
             + (" [strict_locators]" if sc.strict_locators else "")
         )
         for warning in report.warnings:
-            any_weak = True
             print(f"  [WARNING] {warning}")
         for st in report.steps:
             if st.health == "weak":
-                any_weak = True
                 intent = sc.steps[st.index].intent
                 print(f"  [WEAK] step #{st.index + 1:02d} ({st.action}) {intent}: {st.message}")
-    if any_weak and args.strict:
-        return 1
-    return 0
+    ok = not errors and not (args.strict and any_weak)
+    if args.json:
+        print(
+            json.dumps(
+                {"ok": ok, "errors": [e.model_dump(exclude_none=True) for e in errors], "reports": reports},
+                ensure_ascii=False,
+            )
+        )
+    else:
+        for error in errors:
+            location = f":{error.line}:{error.column or 1}" if error.line else ""
+            field = ".".join(map(str, error.field))
+            suffix = f" {field}" if field else ""
+            print(f"Error: {error.path}{location}{suffix}: {error.message}", file=sys.stderr)
+    return int(not ok)
 
 
 def _cmd_report(args: argparse.Namespace) -> int:

@@ -129,6 +129,12 @@ autocruise run scenarios/settings.yaml
   are specific to scenario execution.
 - `lint` checks locator quality without a device. Add `--strict` to exit with
   status 1 on warnings, including unreviewed checks and missing expectations.
+  Run `autocruise lint scenarios suites --strict --json` to collect errors
+  across directories, unmatched suite patterns and individual suite members.
+  The JSON contains `ok`, `errors` and per-scenario `reports`. Valid files
+  still receive reports when another file fails. Overlapping selections
+  are checked separately because suites can apply different profiles.
+  Without `--json`, errors go to stderr and locator reports to stdout.
 - `schema --target scenario` prints JSON Schema. Other targets include `suite`, `handler` and `flow`.
   Add `-o FILE` to write it to disk.
 

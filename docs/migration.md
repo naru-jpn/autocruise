@@ -2,7 +2,8 @@
 
 If lint or Studio reports a legacy document, work on a copy or a branch.
 Keep the original tests until each replacement checks the same outcome.
-Autocruise reports the first incompatible document. It never rewrites your files.
+Use `autocruise lint scenarios suites` to find incompatible files in one pass.
+Lint never rewrites your files.
 
 ## Scenarios and flows
 

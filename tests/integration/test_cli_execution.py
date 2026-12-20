@@ -288,3 +288,29 @@ def test_dry_run_does_not_write_run_artifacts(project, capsys):
     assert main(["run", "--dry-run", "--junit", "results.xml"]) == 1
     assert not Path("results.xml").exists()
     runner.ReinClient.assert_not_called()
+
+
+def test_lint_collects_directory_and_path_errors(project, capsys):
+    Path("cases/broken.yaml").write_text("name: Broken\nsteps: [")
+    Path("cases/sub/old.yaml").write_text("name: Old\nsteps: [{action: back}]")
+    assert main(["lint", "absent.yaml", "cases", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert not result["ok"]
+    assert [e["path"] for e in result["errors"]] == ["absent.yaml", "cases/broken.yaml", "cases/sub/old.yaml"]
+    assert [r["scenario_name"] for r in result["reports"]] == ["first", "second"]
+    assert main(["lint", "cases"]) == 1
+    output = capsys.readouterr()
+    assert "broken.yaml" in output.err and "old.yaml" in output.err and "cases/a.yaml" in output.out
+    runner.ReinClient.assert_not_called()
+
+
+def test_lint_reports_all_invalid_suite_members(project, capsys):
+    Path("cases/b.yaml").write_text("name: B\nsteps: [{missing: 1}]")
+    Path("cases/c.yaml").write_text("name: C\nsteps: []")
+    Path("suites/all.yaml").write_text("name: All\nscenarios: ['missing/*.yaml', 'cases/*.yaml']")
+    assert main(["lint", "suites/all.yaml", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert [Path(e["path"]).name for e in result["errors"]] == ["all.yaml", "b.yaml", "c.yaml"]
+    assert result["reports"][0]["scenario_name"] == "first"
+    assert main(["run", "suites/all.yaml"]) == 1
+    runner.ReinClient.assert_not_called()
