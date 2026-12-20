@@ -30,6 +30,27 @@ Removing managed rein also removes that copy of scrcpy-server.
 Choose your target below. With standalone rein, replace `autocruise rein`
 with `rein` and run the commands on the Mac or Linux host running the server.
 
+### Check device readiness
+
+```sh
+autocruise doctor --devices
+autocruise doctor --serial SERIAL --json
+autocruise rein -d SERIAL elements
+```
+
+Replace `SERIAL` with a listed identifier. The first two commands may start
+the managed rein server. They list devices without starting agents or reading
+screens. The last command forwards rein options and reads the selected screen.
+Use `autocruise run --serial SERIAL` when multiple devices are connected.
+
+Plain `doctor` leaves idle services stopped. Standby means devices have not
+been checked. With `--devices`, an ambiguous selection, an unavailable target
+or a missing required agent fails the check. Warnings (`!`, or `warning: true`
+in JSON) cover optional prerequisites such as an unused simulator agent.
+An external server exposes inventory only. Run `rein doctor` on that host.
+Library projects stay local. A successful host diagnosis cannot verify
+that the phone is unlocked or that an installed agent will launch.
+
 ### Android
 
 Install Android SDK Platform-Tools, put `adb` on PATH and start an emulator

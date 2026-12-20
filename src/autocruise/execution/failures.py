@@ -29,6 +29,13 @@ class StopExecution(Exception):
 
 
 def device_error(exc: ReinError) -> StopExecution:
+    if exc.code == "ambiguous_device":
+        return StopExecution(
+            Category.DEVICE,
+            "observe_error",
+            "Multiple devices connected. Run autocruise doctor --devices to list them, "
+            "then select one with --serial <serial>.",
+        )
     message = exc.message[:120]
     if exc.code == "app_crashed" or any(
         s in message.lower() for s in ("lost connection to the application", "not running")

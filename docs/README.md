@@ -29,7 +29,7 @@ in each terminal before changing to your project directory.
    or [iOS Simulator](tools.md#ios-simulator). Unlock your device. Use `autocruise rein devices` for a managed install
    or `rein devices` for a standalone install.
 3. [Create a project for your app](quickstart.md#connect-your-own-app).
-   Run `autocruise doctor` to check configuration and **Find devices** in Studio to connect.
+   Run [`autocruise doctor --devices`](tools.md#check-device-readiness) to check device readiness and **Find devices** in Studio to connect.
 4. For AI exploration, [configure a provider](ai-providers.md) separately.
    Local inference uses [weigh](https://github.com/naru-jpn/weigh) on Apple Silicon.
 

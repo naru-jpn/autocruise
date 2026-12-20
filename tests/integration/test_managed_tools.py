@@ -315,3 +315,44 @@ def test_forward_rein_global_flags(tmp_path, monkeypatch):
     monkeypatch.setattr("subprocess.call", lambda command: calls.append(command) or 7)
     assert main(["rein", *args]) == 7
     assert calls == [[executable("rein", installed("rein")), *args]]
+
+
+def test_device_diagnosis_uses_selected_agent(tmp_path, monkeypatch, capsys):
+    from subprocess import CompletedProcess
+
+    from autocruise.cli.commands import doctor
+    from autocruise.core.models import DeviceInfo
+
+    install.change("rein", archive=archive(tmp_path))
+    devices = [
+        DeviceInfo(serial="sim", platform="ios", kind="simulator"),
+        DeviceInfo(serial="phone", platform="ios", kind="device"),
+    ]
+    monkeypatch.setattr(runtime, "ensure", lambda *args: None)
+    monkeypatch.setattr(doctor, "is_managed", lambda *args: True)
+    monkeypatch.setattr(ReinClient, "list_devices", lambda self: devices)
+    monkeypatch.setattr(ReinClient, "get_info", lambda *args: pytest.fail("started an agent"))
+    checks = [
+        {"status": "ok", "message": "simulator agent is available"},
+        {
+            "status": "warning",
+            "message": "device agent is not configured",
+            "hint": "rein setup ios --team <TEAM_ID>",
+        },
+    ]
+
+    def diagnose(command, **kwargs):
+        assert command[1:] in (["doctor", "--json"], ["doctor", "ios", "--json"])
+        return CompletedProcess(command, 0, json.dumps({"platforms": [{"name": "iOS", "checks": checks}]}))
+
+    monkeypatch.setattr("subprocess.run", diagnose)
+    assert main(["doctor", "--devices"]) == 1
+    assert "--serial" in capsys.readouterr().out
+    assert main(["doctor", "--serial", "sim", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert any(c.get("warning") and "device agent" in c["message"] for c in result["checks"])
+    assert main(["doctor", "--devices", "--serial", "phone"]) == 1
+    assert "autocruise rein setup ios --team" in capsys.readouterr().out
+    devices.clear()
+    assert main(["doctor", "--devices"]) == 1
+    assert "No devices connected" in capsys.readouterr().out

@@ -139,7 +139,8 @@ The `all` extra includes Studio and the OpenAI SDK.
 
 Run `autocruise doctor` to check the project, device and provider settings.
 Add `--test-ai` for synthetic inference requests that may incur charges.
-Both modes support `--profile` and `--json`.
+Add `--devices` for [device and host checks](tools.md#check-device-readiness).
+Use `--serial SERIAL` to check one device. All modes support `--profile` and `--json`.
 
 ## Output and CI
 
