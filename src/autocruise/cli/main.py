@@ -72,7 +72,13 @@ def _build_parser(cfg: AutocruiseConfig | None = None) -> argparse.ArgumentParse
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     # Resolve profiles only after parsing. Help and version work even with malformed project files.
-    args = parser.parse_args(argv)
+    # rein owns its entire argument grammar, including leading flags and --help.
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["rein"]:
+        args = parser.parse_args(["rein"])
+        args.arguments = argv[1:]
+    else:
+        args = parser.parse_args(argv)
 
     def error(failure: Failure):
         print(f"Error: {failure.message}", file=sys.stderr)

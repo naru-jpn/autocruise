@@ -306,3 +306,12 @@ def test_weigh_pypi_wheel_requires_hash_and_official_host(monkeypatch):
         monkeypatch.setattr(install, "WEIGH_WHEEL", invalid)
         with pytest.raises(ValueError):
             install.weigh_requirement()
+
+
+def test_forward_rein_global_flags(tmp_path, monkeypatch):
+    install.change("rein", archive=archive(tmp_path))
+    args = ["-d", "phone", "elements", "--json"]
+    calls = []
+    monkeypatch.setattr("subprocess.call", lambda command: calls.append(command) or 7)
+    assert main(["rein", *args]) == 7
+    assert calls == [[executable("rein", installed("rein")), *args]]
