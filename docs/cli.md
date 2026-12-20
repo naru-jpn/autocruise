@@ -39,13 +39,17 @@ The demo never needs a connected device, rein or an AI provider.
 ## Create a project
 
 ```sh
-autocruise init e2e --name sample --app com.example.tasks
+autocruise init e2e --name sample --app com.example.tasks --example
 cd e2e
 autocruise studio
 ```
 
 `init` defaults to the `e2e` directory. It creates a manifest, a `scenarios/`
-directory and a local `.gitignore`. Add a scenario before running tests. See the
+directory and a local `.gitignore`. With `--example`, it adds `01-smoke.yaml`
+without overwriting an existing file. The example checks the configured app
+and waits for at least one screen element. Without an app ID, open the app
+manually first. Replace the element count with an expectation specific to
+your screen. Omit `--example` for an empty project. See the
 [scenario reference](scenario-spec.md) for the file formats.
 
 Studio listens on `127.0.0.1:7300` by default.

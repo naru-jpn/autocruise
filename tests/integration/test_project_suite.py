@@ -156,3 +156,21 @@ def test_suite_yaml_unquoted_off_on_coercion(tmp_path: Path) -> None:
     loaded = load_suite(p)
     assert loaded.ai_assert == "off"
     assert loaded.timeout == "2.5s"
+
+
+def test_init_example_preserves_existing_scenario(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert cli_main(["init", ".", "--example", "--app", "com.example.tasks"]) == 0
+    path = tmp_path / "scenarios/01-smoke.yaml"
+    assert "app: com.example.tasks" in path.read_text()
+    assert cli_main(["lint", "--strict"]) == 0
+    path.write_text("# user changes")
+    assert cli_main(["init", ".", "--example"]) == 0
+    assert path.read_text() == "# user changes"
+
+
+def test_init_example_without_app(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert cli_main(["init", ".", "--example"]) == 0
+    assert "app:" not in Path("scenarios/01-smoke.yaml").read_text()
+    assert cli_main(["lint", "--strict"]) == 0

@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from autocruise.project.config import AutocruiseConfig
+from autocruise.project.config import AutocruiseConfig, load_config
 from autocruise.project.workspace import (
     init_project,
 )
@@ -23,6 +23,9 @@ def register(sub, cfg: AutocruiseConfig) -> None:
     p_init.add_argument("--name", default=None, help="Project name")
     p_init.add_argument("--app", default=None, help="Target app bundle/package ID")
 
+    p_init.add_argument(
+        "--example", action="store_true", help="Add a smoke test for the app or current screen."
+    )
     p_init.set_defaults(handler=_cmd_init)
     # `autocruise schema`
     p_sch = sub.add_parser(
@@ -38,7 +41,32 @@ def register(sub, cfg: AutocruiseConfig) -> None:
 def _cmd_init(args: argparse.Namespace) -> int:
     root = init_project(args.dir, name=args.name, app=args.app)
     print(f"Initialized autocruise project at {root}")
-    print(f"Next: open {root} and run autocruise studio.")
+    if args.example:
+        from autocruise.scenarios.documents import codec
+
+        config = load_config(root / "autocruise.toml")
+        folder = (root / config.scenarios_dir).resolve()
+        if not folder.is_relative_to(root):
+            raise ValueError("The example must stay inside the project scenarios directory.")
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / "01-smoke.yaml"
+        steps = [{"expect": {"min_elements": 1}}]
+        if config.app:
+            steps.insert(0, {"expect": {"app": config.app}})
+        try:
+            with path.open("x", encoding="utf-8") as stream:
+                stream.write(
+                    "# Replace the element count with a stable check such as { visible: { id: home } }.\n"
+                )
+                codec().dump({"name": "Check the first screen", "steps": steps}, stream)
+            print(f"Created {path.relative_to(root)}")
+        except FileExistsError:
+            print(f"Kept existing {path.relative_to(root)}")
+        if not config.app:
+            print("Open the target app on the device before running this screen check.")
+        print(f"Next: open {root} and run autocruise lint --strict, then autocruise run.")
+    else:
+        print(f"Next: open {root} and run autocruise studio.")
     return 0
 
 
