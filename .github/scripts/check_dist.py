@@ -34,7 +34,7 @@ def main() -> None:
         documents = [
             p.relative_to(ROOT).as_posix()
             for p in (ROOT / "docs").rglob("*")
-            if p.is_file() and p.suffix in {".md", ".png", ".svg"}
+            if p.is_file() and p.suffix in {".md", ".png", ".svg", ".yaml", ".yml"}
         ]
         for path in (
             "uv.lock",
