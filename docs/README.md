@@ -39,6 +39,7 @@ in each terminal before changing to your project directory.
 | --- | --- |
 | Turn device interactions into steps | [Record a scenario](studio.md#record-a-scenario) |
 | Start with a goal and keep the useful actions | [AI exploration and compilation](exploration.md) |
+| Update older action/locator files | [Migration guide](migration.md) |
 | Write a workflow or handle an unexpected dialog | [Scenario syntax](scenario-spec.md) |
 | Understand retries, recovery and quality gates | [Execution and recovery](execution.md) |
 | Run unattended checks | [Verification and CI](verification-and-ci.md) |

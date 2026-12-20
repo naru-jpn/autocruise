@@ -217,3 +217,24 @@ def test_missing_target_suggests_only_unique_matches(project, capsys):
     assert "selector:" in failure["message"] and "contains:" not in failure["message"]
     assert "private" not in failure["message"]
     project.act.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "hint"),
+    [
+        (
+            "cases/old.yaml",
+            "steps:\n  - action: include\n    include: ../flows/home.yaml",
+            "include: to_home",
+        ),
+        ("cases/old.yaml", "steps:\n  - action: tap\n    locator: { id: save }", "tap:"),
+        ("suites/old.yaml", "schema_version: 1\nscenarios: [cases/a.yaml]", "recovery"),
+    ],
+)
+def test_legacy_diagnostics_before_device_access(project, capsys, path, body, hint):
+    Path(path).write_text("name: Old\n" + body)
+    assert main(["lint", path]) == 1
+    message = capsys.readouterr().err
+    assert "Legacy" in message and hint in message and "docs/migration.md" in message
+    assert message.count(path) == 1
+    project.resolve_device.assert_not_called()

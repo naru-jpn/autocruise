@@ -108,7 +108,7 @@ steps:
 Use YAML 1.2 or equivalent JSON. Each step has one verb and can include an
 optional sibling `intent` string. Duplicate keys, unknown fields, missing
 variables and empty tests are invalid. The older `action` and `locator` file
-format is no longer supported.
+format is no longer supported. See the [migration guide](migration.md).
 
 | Verb | Example | Meaning |
 | --- | --- | --- |

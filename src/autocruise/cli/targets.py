@@ -10,6 +10,7 @@ from autocruise.core.models import TraceStep
 from autocruise.evidence.store import load_trace_steps, resolve_trace_files
 from autocruise.project.config import load_config
 from autocruise.scenarios.compiler import replayable_steps
+from autocruise.scenarios.diagnostics import InvalidDocument
 from autocruise.scenarios.documents import read, validate
 from autocruise.scenarios.loader import load_scenario
 from autocruise.scenarios.models import Scenario
@@ -88,6 +89,8 @@ def scenarios(paths: list[Path], profile=None, variables=None) -> list[Target]:
         for file in files:
             try:
                 items.extend(_expand(file, config, profile, variables))
+            except InvalidDocument:
+                raise
             except ValidationError as exc:
                 error = exc.errors(include_input=False, include_url=False)[0]
                 location = ".".join(map(str, error["loc"]))
