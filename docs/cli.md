@@ -65,6 +65,16 @@ autocruise run scenarios/checkout/ --profile staging
 autocruise run suites/smoke.yaml --recovery none --ai-assert off
 ```
 
+Preview the plan with `autocruise run suites/smoke.yaml --dry-run`. This
+resolves profiles, variables, flows, setup actions, timeouts and handlers.
+It checks required environment variables and credentials locally. It never
+opens a device session or calls an AI provider. Screen-dependent checks
+such as target visibility still require a real run.
+
+Use `--dry-run --json` for a machine-readable plan with `status: planned`.
+The plan omits typed values, secret values and deep-link URLs. Exit code 0
+means preparation succeeded. Run reports, JUnit and traces require execution.
+
 Both `run` and `lint` accept multiple paths. Directories are searched recursively
 for YAML and JSON files in sorted path order. A file with `steps` defines a
 scenario. A file with `scenarios` defines a suite. Keep unrelated files out of

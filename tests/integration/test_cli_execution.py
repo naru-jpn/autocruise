@@ -238,3 +238,53 @@ def test_legacy_diagnostics_before_device_access(project, capsys, path, body, hi
     assert "Legacy" in message and hint in message and "docs/migration.md" in message
     assert message.count(path) == 1
     project.resolve_device.assert_not_called()
+
+
+def test_dry_run_expands_flows_without_sessions_or_inputs(project, capsys, monkeypatch):
+    Path("flows").mkdir()
+    Path("flows/login.yaml").write_text("name: Login\nsteps:\n  - type: {into: focused, secret: TEST_PASS}\n")
+    Path("cases/a.yaml").write_text(
+        "name: Login\nsteps:\n  - include: login\n  - expect: {visible: {id: home}, timeout: 2s}\n"
+    )
+    monkeypatch.setenv("TEST_PASS", "hidden-value")
+    args = [
+        "run",
+        "suites/test.yml",
+        "--profile",
+        "default",
+        "--recovery",
+        "none",
+        "--ai-assert",
+        "off",
+        "--dry-run",
+        "--app",
+        "test.app",
+        "--retries",
+        "2",
+        "--json",
+    ]
+    assert main(args) == 0
+    data = capsys.readouterr().out
+    assert "hidden-value" not in data and "TEST_PASS" not in data
+    plan = json.loads(data)
+    assert plan["status"] == "planned" and "accepted" not in plan
+    (scenario,) = plan["scenarios"]
+    assert scenario["profile"] == "default" and scenario["app"] == "test.app"
+    assert scenario["retries"] == 2 and scenario["suite"] == "suite"
+    assert [s["action"] for s in scenario["steps"]] == ["type", "expect"]
+    assert scenario["steps"][0]["source"] == "flows/login.yaml"
+    assert scenario["steps"][1]["timeout_sec"] == 2
+    assert main([*args, "--read-only"]) == 1
+    monkeypatch.delenv("TEST_PASS")
+    assert main(args) == 1
+    assert not Path(".autocruise").exists()
+    runner.ReinClient.assert_not_called()
+    runner.WeighClient.assert_not_called()
+
+
+def test_dry_run_does_not_write_run_artifacts(project, capsys):
+    assert main(["run", "--dry-run"]) == 0
+    assert "Dry run · 2 scenarios" in capsys.readouterr().out
+    assert main(["run", "--dry-run", "--junit", "results.xml"]) == 1
+    assert not Path("results.xml").exists()
+    runner.ReinClient.assert_not_called()
