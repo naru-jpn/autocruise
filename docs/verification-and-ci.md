@@ -18,7 +18,7 @@ and decide whether a skipped check should fail the job.
 
 From a fresh Library project with the [CLI installed](README.md#installation),
 run the following in a shell. For your own project, prepare the device,
-account and initial app state first. Reserve the device for the job.
+[account and initial app state](device-state.md) first. Reserve the device for the job.
 
 ```sh
 set -e

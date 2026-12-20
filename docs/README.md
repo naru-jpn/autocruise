@@ -42,6 +42,7 @@ in each terminal before changing to your project directory.
 | Update older action/locator files | [Migration guide](migration.md) |
 | Write a workflow or handle an unexpected dialog | [Scenario syntax](scenario-spec.md) |
 | Understand retries, recovery and quality gates | [Execution and recovery](execution.md) |
+| Prepare accounts, app data and initial screens | [Repeatable device tests](device-state.md) |
 | Run unattended checks | [Verification and CI](verification-and-ci.md) |
 | Find out why a run failed | [Evidence and logs](evidence-and-logs.md) |
 | Set up native screen or audio capture | [Capture](capture.md) |
